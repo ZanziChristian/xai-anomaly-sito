@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mappe della vite · Salienza e kNN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.quattro{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.cinque{display:grid;gap:10px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.quattro figure,.cinque figure{margin:0}
+.intesta{position:sticky;top:57px;z-index:4;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);padding:8px 0;border-bottom:1px solid var(--line)}
+.intesta div{font-size:13.5px;font-weight:600}
+.immagine{padding:14px 0;border-bottom:1px solid var(--line)}
+.immagine .dida{font-size:14px;color:var(--muted);margin:6px 0 0}
+.immagine .dida b{color:var(--ink);font-weight:600}
+.metodo{border-top:2px solid var(--ink);padding-top:8px}
+.metodo h3{margin:0 0 4px;font-size:19px}
+.tre-m{display:grid;gap:18px;grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:820px){.tre-m{grid-template-columns:minmax(0,1fr)}.cinque{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.intesta{position:static}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html" aria-current="page">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="col">
+  <h1>Le mappe della vite: C1 e C2, Grad-CAM e IG</h1>
+  <p class="lead">Le stesse immagini di vite dello split di selezione, con tre mappe: quella di C1 con Integrated Gradients, e quelle di C2 con Grad-CAM e con Integrated Gradients. Servono a vedere che cosa guarda ciascun classificatore, e che cosa cambia cambiando il metodo.</p>
+  <div class="tre-m">
+    <div class="metodo"><h3>C1, IG</h3><p class="piccolo">C1 riconosce la categoria tra 15. IG attribuisce ai pixel il logit della classe "vite", rispetto all'immagine sfocata, in 256 passi. È la mappa che trova l'oggetto, e da cui nasce la zona dei difetti finti. Non entra nel kNN.</p></div>
+    <div class="metodo"><h3>C2, Grad-CAM</h3><p class="piccolo">C2 distingue una sana da una copia alterata. Grad-CAM su layer3: il contributo di ognuna delle 14 × 14 posizioni al logit "alterata". È la mappa che M2 usa.</p></div>
+    <div class="metodo"><h3>C2, IG</h3><p class="piccolo">Lo stesso logit di C2, attribuito ai singoli pixel con IG, come per C1. Risoluzione piena, 224 × 224. Provata il 9 dicembre al posto di Grad-CAM.</p></div>
+  </div>
+  <p class="piccolo">Ogni mappa è divisa per una costante della categoria: il 99° percentile delle mappe delle sane di training (per C2 dalle teste a fold che non le hanno viste). La scala dei colori va da 0 a 1 per tutte le immagini, così le intensità si confrontano. Nulla è stato riaddestrato: le teste sono quelle della corsa del 9 dicembre.</p>
+</div></header>
+
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">In media</h2>
+    <p>La mappa media delle sane: dove un metodo si accende anche quando non c'è nessun difetto.</p>
+  </div>
+  <div class="cinque" id="medie"></div>
+  <div class="col" style="margin-left:0"><p id="medieTesto" style="margin-top:14px"></p></div>
+</div></section>
+
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">I numeri</h2>
+    <p>Quota nel difetto: sulle anomale, la parte della mappa (la somma dei suoi valori) che cade dentro la maschera del difetto vero. Una mappa uniforme ci metterebbe una quota pari all'area del difetto, in media <span class="num" id="area"></span>. Quota sul bordo: la parte della mappa nella cornice esterna di 32 pixel, che è il <span class="num" id="cornice"></span> dell'immagine.</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabNumeri"></table></div>
+  <p class="piccolo" id="numeriTesto" style="margin-top:10px"></p>
+</div></section>
+
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Immagine per immagine</h2>
+    <p>Tutte le immagini di vite della selezione, in ordine di file. Il bordo del difetto vero è in ciano.</p>
+  </div>
+  <div class="scelte" id="sceltaTipo" role="group" aria-label="Tipo"></div>
+  <label class="piccolo" style="display:inline-flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="sole"> Mostra le mappe da sole, senza la foto</label>
+  <div class="intesta quattro" aria-hidden="true"><div>Immagine</div><div>C1, IG</div><div>C2, Grad-CAM</div><div>C2, IG</div></div>
+  <div id="righe"></div>
+</div></section>
+
+<section class="band"><div class="col">
+  <h2 style="margin-top:0">Che cosa si vede</h2>
+  <ul id="osservazioni"></ul>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Mappe da <code>esporta_vite.py</code> (server), disegnate da <code>costruisci_vite.py</code>. Solo split di selezione.</span>
+  <span><a href="mappe.html">Come si calcolano Grad-CAM e IG</a> · <a href="morphing.html">La pagina del morphing (3 dicembre)</a></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script>
+{
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const pc = x => `${S.fmt(x * 100, x < 0.1 ? 1 : 0)}%`;
+  S.carica('vite.json').then(V => {
+    const M = V.metodi, chiavi = Object.keys(M);
+    // ---- medie
+    const titoli = ['C1, IG: sane della selezione', 'C2, Grad-CAM: sane della selezione', 'C2, IG: sane della selezione',
+                    'C2, Grad-CAM: sane di training', 'C2, IG: sane di training'];
+    document.getElementById('medie').replaceChildren(...titoli.map((t, i) => {
+      const f = el('figure'), d = el('div', 'tessera'); d.setAttribute('role', 'img'); d.setAttribute('aria-label', `Mappa media, ${t}`);
+      S.tessera(d, V.mosaico_medie, i, titoli.length, 1); f.append(d, el('figcaption', '', t)); return f;
+    }));
+    const m = V.medie;
+    document.getElementById('medieTesto').textContent =
+      `Sulle sane, la cornice esterna (il ${pc(V.area_cornice)} dell'immagine) porta il ${pc(m.c1_ig.bordo_sane)} della mappa di C1, il ${pc(m.c2_gradcam.bordo_sane)} della Grad-CAM di C2 e il ${pc(m.c2_ig.bordo_sane)} della IG di C2.`;
+    // ---- numeri
+    document.getElementById('area').textContent = pc(V.area_media);
+    document.getElementById('cornice').textContent = pc(V.area_cornice);
+    const tab = document.getElementById('tabNumeri');
+    tab.innerHTML = '<thead><tr><th>Mappa</th><th class="n">Quota nel difetto</th><th class="n">Quota sul bordo, sane</th><th class="n">Quota sul bordo, anomale</th><th class="n">AUROC M2 pool</th><th class="n">AUROC M2 siamese</th><th class="n">pool, testa casuale</th></tr></thead>';
+    const tb = el('tbody');
+    for (const k of chiavi) {
+      const tr = el('tr'), a = V.auroc[k.replace('c2_', '')];
+      const celle = [[M[k], '', 'Mappa'], [pc(m[k].difetto), 'n', 'Quota nel difetto'], [pc(m[k].bordo_sane), 'n', 'Bordo, sane'], [pc(m[k].bordo_anomale), 'n', 'Bordo, anomale'],
+        [a ? S.fmt(a.pool, 3) : '—', 'n', 'AUROC pool'], [a ? S.fmt(a.siamese, 3) : '—', 'n', 'AUROC siamese'], [a ? S.fmt(a.pool_cas, 3) : '—', 'n', 'pool, testa casuale']];
+      for (const [t, c, l] of celle) { const td = el('td', c, t); td.dataset.l = l; tr.append(td); }
+      tb.append(tr);
+    }
+    tab.append(tb);
+    const a0 = V.auroc.gradcam;
+    document.getElementById('numeriTesto').textContent = `Sulla vite M1 vale ${S.fmt(a0.m1, 3)} e conf ${S.fmt(a0.conf, 3)}. La mappa di C1 non entra nel kNN, quindi non ha AUROC. Le categorie della selezione sono piccole: questi numeri sono una sola categoria, con poche immagini.`;
+    // ---- immagine per immagine
+    const tipi = ['tutte', ...new Set(V.immagini.map(x => x.tipo))];
+    let tipo = 'tutte';
+    const righe = document.getElementById('righe'), sole = document.getElementById('sole');
+    const disegna = () => {
+      const n = V.immagini.length, src = sole.checked ? V.mosaico_sole : V.mosaico_sopra;
+      righe.replaceChildren(...V.immagini.map((x, i) => [x, i]).filter(([x]) => tipo === 'tutte' || x.tipo === tipo).map(([x, i]) => {
+        const r = el('div', 'immagine'), q = el('div', 'quattro');
+        for (let j = 0; j < V.colonne; j++) {
+          const d = el('div', 'tessera'); d.setAttribute('role', 'img');
+          d.setAttribute('aria-label', `${x.file}, ${j ? M[chiavi[j - 1]] : 'immagine'}`);
+          S.tessera(d, src, i * V.colonne + j, V.colonne, n); q.append(d);
+        }
+        const p = el('p', 'dida');
+        p.append(el('b', '', x.file), ` · ${x.anomala ? 'anomala' : 'sana'} · logit di C2 ${S.segno(x.logit2, 2)}`);
+        if (x.pool.gradcam != null) p.append(` · punteggio M2 pool con Grad-CAM ${S.fmt(x.pool.gradcam, 2)}, con IG ${S.fmt(x.pool.ig, 2)}`);
+        if (x.anomala) p.append(` · quota nel difetto (area ${pc(x.area)}): ` + chiavi.map(k => `${M[k]} ${pc(x[k].difetto)}`).join(', '));
+        r.append(q, p); return r;
+      }));
+    };
+    const sc = document.getElementById('sceltaTipo');
+    sc.replaceChildren(...tipi.map(t => {
+      const b = el('button', '', t === 'tutte' ? 'Tutte' : t); b.type = 'button'; b.dataset.k = t; b.setAttribute('aria-pressed', String(t === tipo));
+      b.addEventListener('click', () => { tipo = t; for (const y of sc.children) y.setAttribute('aria-pressed', String(y.dataset.k === t)); disegna(); });
+      return b;
+    }));
+    sole.addEventListener('change', disegna);
+    disegna();
+    // ---- osservazioni (testi fissi, scritti guardando le mappe; i numeri dai dati)
+    document.getElementById('osservazioni').replaceChildren(...(V.osservazioni || []).map(t => el('li', '', t)));
+  }).catch(e => S.errore(document.getElementById('righe'), e));
+}
+</script>
+</body>
+</html>

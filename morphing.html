@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Il morphing, passo per passo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.eroe{display:grid;gap:22px 34px;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}
+.eroe figure{margin:0}
+.coppia{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#confronto{display:grid;gap:20px 30px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}#confronto figure{margin:0}
+.barra{position:sticky;top:var(--nav,62px);z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);border-block:1px solid var(--line);padding:6px max(4vw,16px)}
+.barra .largo{display:flex;flex-wrap:wrap;gap:4px 22px}
+.barra .scelte{margin:0;flex-wrap:nowrap;overflow-x:auto}
+.barra button{white-space:nowrap}
+/* Una riga: il codice a sinistra, quello che produce a destra */
+.riga{padding:26px 0;border-top:1px solid var(--line)}
+.riga h3{margin:0 0 .35em}
+.riga>p{max-width:700px}
+.accanto{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:start}
+.accanto .vista{position:sticky;top:calc(var(--nav,62px) + 74px)}
+.accanto pre.py{border:1px solid var(--line);border-radius:6px;background:var(--code);font-size:12px}
+.accanto pre.py .r{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:4.4em;text-indent:-4.4em}
+.accanto pre.py .r::before{width:3.2em;text-indent:0;margin-right:.2em}
+.accanto pre.py+details{margin-top:8px}
+.figure{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.figure figure{margin:0;max-width:360px}
+.figure figcaption b{color:var(--ink)}
+.centro{position:absolute;width:8%;aspect-ratio:1;border:2.5px solid #fff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #000a;pointer-events:none}
+.quadro{position:relative}.quadro .sopra{position:relative}
+.quadro svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+@media(max-width:700px){.eroe,.accanto{grid-template-columns:minmax(0,1fr)}.accanto .vista{position:static;order:-1}.barra{position:static}.barra .scelte{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="largo eroe">
+  <div>
+    <h1>Il morphing, passo per passo</h1>
+    <p class="lead">Da un'immagine sana si ricava una copia con un difetto. La mappa di C1 aiuta a ritagliare l'oggetto; il difetto cade in un punto a caso dell'oggetto.</p>
+    <p>A sinistra di ogni passo c'è il codice di <code>morphing_zona.py</code>, a destra quello che quel codice ha prodotto sull'immagine scelta: la prima sana di training della categoria.</p>
+    <p class="nota">È la seconda versione, dell'8 dicembre. C2 non è ancora stato riaddestrato con queste copie: i risultati nelle altre pagine sono della prima.</p>
+  </div>
+  <div class="coppia">
+    <figure><img data-img="x" alt="Immagine sana"><figcaption>Sana</figcaption></figure>
+    <figure><img data-fam="risultato" alt="Copia con il difetto"><figcaption id="eroeDida">Carico i dati…</figcaption></figure>
+  </div>
+</div></header>
+
+<div class="barra"><div class="largo">
+  <div class="scelte" id="sceltaCat" role="group" aria-label="Categoria"></div>
+  <div class="scelte" id="sceltaFam" role="group" aria-label="Famiglia di difetto"></div>
+</div></div>
+
+<main class="band" style="padding-top:0"><div class="largo">
+  <h2>Trovare l'oggetto</h2>
+  <p class="col" style="margin-left:0">La mappa di C1 si accende su bordi e scritte e lascia spenti gli interni uniformi. Il colore riempie gli interni, ma non distingue un'ombra dall'oggetto. Qui il colore propone e la mappa decide. <span id="texNota"></span></p>
+  <div id="zona"></div>
+  <h2>Mettere il difetto</h2>
+  <div id="difetto"></div>
+
+  <h2>Prima e dopo</h2>
+  <p class="col" style="margin-left:0">La stessa immagine con la prima versione del codice e con questa. Il punto è diverso perché prima si sceglieva tra i più salienti.</p>
+  <div id="confronto"></div>
+
+  <h2>Il dataset di C2</h2>
+  <div class="accanto"><div id="versioni"></div>
+    <div class="vista"><p>Ogni sana dà 4 copie, ognuna con una famiglia estratta a caso. Le sane hanno etichetta 0, le copie 1. Dal 9 dicembre queste tre famiglie sono la versione "generici" di C2, il controllo della versione con i difetti di classe: <a href="risultati.html">i risultati</a>.</p>
+      <div class="figure"><figure><img data-img="x" alt="Sana"><figcaption>sana, 0</figcaption></figure>
+        <figure><img data-copia="deformazione" alt="Deformazione"><figcaption>deformazione, 1</figcaption></figure>
+        <figure><img data-copia="graffio" alt="Graffio"><figcaption>graffio, 1</figcaption></figure>
+        <figure><img data-copia="macchia" alt="Macchia"><figcaption>macchia, 1</figcaption></figure></div></div></div>
+</div></main>
+
+<footer class="band piede"><div class="largo">
+  <span><a href="difetti.html">Difetti veri e finti, classe per classe</a></span>
+  <span>Figure generate da <code>docs/sito/costruisci_sito.py</code></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script>
+{
+  const NOMI = {screw: 'Vite', capsule: 'Capsula', hazelnut: 'Nocciola', cable: 'Cavo', transistor: 'Transistor', zipper: 'Zip', bottle: 'Bottiglia', carpet: 'Tappeto'};
+  const FAM = {deformazione: 'Deformazione', graffio: 'Graffio', macchia: 'Macchia'};
+  const st = {cat: 'screw', fam: 'deformazione'};
+  const $ = id => document.getElementById(id);
+  let M, C, cat, pixel = null, corrente = 0;
+
+  const el = (tag, cls, testo) => { const e = document.createElement(tag); if (cls) e.className = cls; if (testo != null) e.textContent = testo; return e; };
+  const figura = (src, dida) => {
+    const f = el('figure'), im = el('img'); im.src = src; im.alt = dida;
+    f.append(im, el('figcaption', '', dida)); return f;
+  };
+  const pct = (x, c = 1) => `${S.fmt(100 * x, c)}%`;
+
+  // Il blocco di codice: le righe vere, con il numero che hanno nel file. L'HTML viene da
+  // costruisci_sito.py, che passa tutto da html.escape.
+  function blocco(b) {
+    const pre = el('pre', 'py');
+    pre.innerHTML = b.righe.map(([n, h]) => `<span class="r" data-n="${Number(n)}">${h || ' '}</span>`).join('');
+    return pre;
+  }
+
+  // Una riga della pagina: titolo, spiegazione, codice a sinistra e risultato a destra.
+  function riga(dove, {b, testo, aiuto = [], vista}) {
+    const r = el('section', 'riga');
+    r.append(el('h3', '', b.titolo), el('p', '', testo));
+    const a = el('div', 'accanto'), sx = el('div'), dx = el('div', 'vista');
+    sx.append(blocco(b));
+    if (aiuto.length) S.codice(sx, C, aiuto, {titolo: 'Funzioni usate: '});
+    dx.append(...vista); a.append(sx, dx); r.append(a); dove.append(r);
+  }
+  const gruppo = (...f) => { const g = el('div', 'figure'); g.append(...f); return g; };
+
+  function conCentro(src, centro, dida) {
+    const f = figura(src, dida), s = el('div', 'sopra'), c = el('span', 'centro');
+    f.className = 'quadro';
+    c.style.left = `${(centro[1] + .5) / 2.24}%`; c.style.top = `${(centro[0] + .5) / 2.24}%`;
+    s.append(f.querySelector('img'), c); f.prepend(s); return f;
+  }
+
+  // Le frecce della spinta. Il campo dice da dove si prende il colore, quindi la materia
+  // si muove in verso opposto: la freccia e' -(dy, dx).
+  function conFrecce(src, f, dida) {
+    const fg = figura(src, dida), s = el('div', 'sopra'), ns = 'http://www.w3.org/2000/svg';
+    fg.className = 'quadro';
+    const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 224 224');
+    const [y0, y1, x0, x1] = f.scatola, passo = Math.max(7, Math.round((y1 - y0) / 7));
+    for (let y = y0 + (passo >> 1); y < y1; y += passo) for (let x = x0 + (passo >> 1); x < x1; x += passo) {
+      const v = -f.dy[y - y0][x - x0], u = -f.dx[y - y0][x - x0], l = Math.hypot(u, v);
+      if (l < .8) continue;
+      const p = document.createElementNS(ns, 'path'), k = Math.min(3, l * .5), a = Math.atan2(v, u), X = x + u, Y = y + v;
+      p.setAttribute('d', `M${x} ${y}L${X} ${Y}M${X - k * Math.cos(a - .6)} ${Y - k * Math.sin(a - .6)}L${X} ${Y}L${X - k * Math.cos(a + .6)} ${Y - k * Math.sin(a + .6)}`);
+      p.setAttribute('stroke', '#ffd60a'); p.setAttribute('stroke-width', '1.3'); p.setAttribute('fill', 'none');
+      svg.append(p);
+    }
+    s.append(fg.querySelector('img'), svg); fg.prepend(s); return fg;
+  }
+
+  async function caricaPixel(url) {
+    const im = new Image(); im.src = url; await im.decode();
+    const c = document.createElement('canvas'); c.width = c.height = 224;
+    const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(im, 0, 0);
+    return x.getImageData(0, 0, 224, 224);
+  }
+
+  // Stessa matematica di piega (grid_sample bilineare, bordo ripetuto) e di colora.
+  function opera(t) {
+    const c = cat, f = c.famiglie[st.fam], z = c.zona_righe;
+    const src = pixel.data, out = new Uint8ClampedArray(src), [y0, y1, x0, x1] = f.scatola;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * 224 + x) * 4;
+      if (st.fam === 'deformazione') {
+        const sy = Math.min(Math.max(y + t * f.dy[y - y0][x - x0], 0), 223), sx = Math.min(Math.max(x + t * f.dx[y - y0][x - x0], 0), 223);
+        const ya = Math.floor(sy), xa = Math.floor(sx), yb = Math.min(ya + 1, 223), xb = Math.min(xa + 1, 223), wy = sy - ya, wx = sx - xa;
+        const misto = g => (1 - wy) * ((1 - wx) * g(ya, xa) + wx * g(ya, xb)) + wy * ((1 - wx) * g(yb, xa) + wx * g(yb, xb));
+        const cambia = Math.max(+z[y][x], misto((a, b) => +z[a][b]));
+        for (let k = 0; k < 3; k++) out[i + k] = Math.round(src[i + k] * (1 - cambia) + cambia * misto((a, b) => src[(a * 224 + b) * 4 + k]));
+      } else {
+        const a = t * f.alfa[y - y0][x - x0];
+        for (let k = 0; k < 3; k++) {
+          const v = src[i + k] / 255, n = Math.min(Math.max(v * f.guadagno + f.tinta[k], 0), 1);
+          out[i + k] = Math.round(255 * (v * (1 - a) + n * a));
+        }
+      }
+    }
+    return new ImageData(out, 224, 224);
+  }
+
+  function animazione() {
+    const f = el('figure'), c = el('canvas', 'mappa'), l = el('label', 'cursore'), b = el('b', '', '100%'), r = el('input');
+    f.style.gridColumn = '1/-1'; f.style.maxWidth = '380px';
+    c.width = c.height = 224; c.style.imageRendering = 'auto'; c.id = 'anima'; c.setAttribute('aria-label', 'Il difetto che si forma');
+    l.htmlFor = 'quanto'; l.append('Quanto difetto: ', b);
+    r.type = 'range'; r.id = 'quanto'; r.min = 0; r.max = 100; r.value = 100;
+    const disegna = () => { b.textContent = `${r.value}%`; if (pixel) c.getContext('2d').putImageData(opera(r.value / 100), 0, 0); };
+    r.addEventListener('input', disegna);
+    f.append(c, l, r, el('figcaption', '', 'Trascina: il browser rifà l\'operazione con gli stessi valori'));
+    return [f, disegna];
+  }
+
+  function mostraZona(c) {
+    const dove = $('zona'), b = M.codice.zona_da_salienza; dove.replaceChildren();
+    $('texNota').textContent = c.texture ? 'Il tappeto è una texture: nell\'esperimento questa ricerca si salta e la zona è tutta l\'immagine. Qui si vede che non troverebbe nulla.' : '';
+    riga(dove, {b: b[0], aiuto: ['liscia'], testo: 'Integrated Gradients dà puntini sparsi. La media 15 × 15 li unisce in zone, e si tiene il 10% più acceso.',
+      vista: [gruppo(figura(c.img.s1, 'S1: la mappa IG di C1'), figura(c.img.liscia, 's: dopo la media 15 × 15'), figura(c.img.salienti, 'salienti: il 10% più alto'))]});
+    riga(dove, {b: b[1], aiuto: ['strisce_angoli'], testo: 'I colori dentro le quattro strisce agli angoli sono il fondo. Per ogni pixel si misura quanto se ne allontana: più è chiaro nella mappa, più è diverso.',
+      vista: [gruppo(figura(c.img.angoli, 'In ciano: le strisce da cui si legge il fondo'), figura(c.img.dal_mediano, 'dal_mediano: distanza dal colore tipico del fondo'), figura(c.img.dal_vicino, 'dal_vicino: distanza dal più simile dei suoi colori'))]});
+    riga(dove, {b: b[2], aiuto: ['soglia_saliente', 'apertura'], testo: 'Qui la mappa e il colore si uniscono. I punti che C1 guarda dicono quanto l\'oggetto è diverso dal fondo, e la soglia è una frazione di quella differenza: cambia da immagine a immagine.',
+      vista: [gruppo(figura(c.img.prima, `Il primo ritaglio. Fondo ${c.chiaro ? 'chiaro' : 'scuro'}; soglie ${S.fmt(c.t_mediano, 2)} (dal_mediano) e ${S.fmt(c.t_vicino, 2)} (dal_vicino)`))]});
+    riga(dove, {b: b[3], aiuto: ['buchi'], testo: 'Un buco dentro l\'oggetto può avere il colore del fondo, come il filo blu del cavo. Se C1 lo guarda, si riempie.',
+      vista: [gruppo(figura(c.img.buchi, c.n_aggiunti ? `In giallo i ${c.n_aggiunti.toLocaleString('it-IT')} pixel riempiti` : 'Qui non c\'è nessun buco da riempire'))]});
+    riga(dove, {b: b[4], testo: 'Restano solo i pezzi abbastanza grandi e abbastanza salienti.',
+      vista: [gruppo(figura(c.img.pezzi, c.n_tolti ? `In arancione i ${c.n_tolti.toLocaleString('it-IT')} pixel tolti` : 'Qui non si toglie nessun pezzo'))]});
+    const prima = c.texture ? 'Prima versione: tutta l\'immagine' : c.quota_vecchia == null ? 'Prima versione: nessun oggetto trovato, si usava tutta l\'immagine' : `Prima versione: ${pct(c.quota_vecchia)}`;
+    riga(dove, {b: b[5], testo: 'Se la zona copre meno del 3% o più del 90% dell\'immagine, l\'oggetto non è distinto dal fondo e si usa l\'immagine intera.',
+      vista: [gruppo(figura(c.img.zona, c.trovata ? `La zona: ${pct(c.quota)} dell'immagine` : `Trovato ${pct(c.quota)}: si usa tutta l'immagine`), figura(c.img.vecchia, prima))]});
+  }
+
+  function mostraDifetto(c, f) {
+    const dove = $('difetto'), K = M.codice; dove.replaceChildren();
+    const [anima, disegna] = animazione();
+    riga(dove, {b: K.difetto_nella_zona[0], aiuto: ['estrai_centro'], testo: 'Ogni pixel della zona ha la stessa probabilità di essere il centro. Se il difetto non si vede, si estrae un altro punto.',
+      vista: [gruppo(conCentro(c.img.zona, f.centro, `Il centro: riga ${f.centro[0]}, colonna ${f.centro[1]}. Tentativi: ${f.tentativi}`))]});
+    if (st.fam === 'deformazione') {
+      riga(dove, {b: K.spinta[0], testo: 'La spinta agisce in un disco. È massima al centro e si spegne sul bordo.',
+        vista: [gruppo(figura(f.img.peso, `peso: disco di raggio ${S.fmt(f.raggio, 0)} pixel`))]});
+      riga(dove, {b: K.spinta[1], testo: 'Nella prima versione lo spostamento medio era di 1,6 pixel e non si vedeva. Ora il centro si sposta davvero di tutta l\'ampiezza.',
+        vista: [gruppo(conFrecce(c.img.x, f, `Le frecce: dove va la materia. Al centro ${S.fmt(f.ampiezza, 1)} pixel`))]});
+      riga(dove, {b: K.piega[0], aiuto: ['sposta'], testo: 'Spostando tutto si stirerebbe anche il fondo. Si cambiano solo i pixel che erano oggetto o che lo diventano.',
+        vista: [gruppo(figura(f.img.tutto, 'Se si muovesse tutto'), figura(f.img.risultato, 'Si muove solo l\'oggetto'), anima)]});
+    } else {
+      const g = st.fam === 'graffio';
+      riga(dove, {b: K.forma_nella_zona[0], testo: g ? 'Il graffio è un\'ellisse lunghissima e sottile.' : 'La macchia è un\'ellisse grande dall\'1 all\'8% dell\'oggetto.',
+        vista: [gruppo(figura(f.img.ellisse, `d < 1: ${S.fmt(2 * f.a, 0)} × ${S.fmt(2 * f.b, g ? 1 : 0)} pixel`))]});
+      riga(dove, {b: K.forma_nella_zona[1], aiuto: ['perlin'], testo: 'Il rumore di Perlin è liscio, a grumi. Dove è negativo la forma si allarga, dove è positivo si stringe.',
+        vista: [gruppo(figura(f.img.perlin, 'p: rosso positivo, blu negativo'), figura(f.img.forma, 'forma'))]});
+      riga(dove, {b: K.forma_nella_zona[2], testo: 'La parte che cade fuori dall\'oggetto si butta via.',
+        vista: [gruppo(figura(f.img.maschera, `m: ${pct(f.area, 2)} dell'oggetto`))]});
+      riga(dove, {b: K.sfuma_dentro[0], testo: 'Il bordo sfumato evita un contorno netto. Prima la sfumatura usciva dall\'oggetto; ora si ritaglia di nuovo.',
+        vista: [gruppo(figura(f.img.alfa, 'alfa: bianco = tutto difetto'))]});
+      riga(dove, {b: K.un_tentativo[0], aiuto: ['colora'], testo: 'Dentro la maschera i colori si moltiplicano per il guadagno. Alla macchia si somma una tinta.',
+        vista: [gruppo(anima, el('p', 'piccolo', `Guadagno ${S.fmt(f.guadagno, 2)}` + (g ? '' : `; tinta R ${S.segno(f.tinta[0], 2)}, G ${S.segno(f.tinta[1], 2)}, B ${S.segno(f.tinta[2], 2)}`)))]});
+    }
+    return disegna;
+  }
+
+  async function mostra() {
+    const n = ++corrente, c = await S.carica(`morphing_${st.cat}.json`);
+    if (n !== corrente) return;
+    const f = c.famiglie[st.fam];
+    cat = c; pixel = null;
+    for (const im of document.querySelectorAll('[data-img]')) im.src = c.img[im.dataset.img];
+    for (const im of document.querySelectorAll('[data-fam]')) im.src = f.img[im.dataset.fam];
+    for (const im of document.querySelectorAll('[data-copia]')) im.src = c.famiglie[im.dataset.copia].img.risultato;
+    $('eroeDida').textContent = `Copia con ${st.fam}`;
+    mostraZona(c);
+    const disegna = mostraDifetto(c, f);
+    $('confronto').replaceChildren(...Object.keys(FAM).map(k => { const d = el('div', 'coppia'); d.append(figura(c.famiglie[k].img.prima, `${FAM[k]}, prima`), figura(c.famiglie[k].img.risultato, `${FAM[k]}, ora`)); return d; }));
+    const p = await caricaPixel(c.img.x);
+    if (n === corrente) { pixel = p; disegna(); }
+  }
+
+  // La pagina si ricostruisce: il passo che si sta leggendo resta dov'era sullo schermo.
+  async function tieniFermo() {
+    const righe = () => [...document.querySelectorAll('.riga')];
+    const i = righe().findIndex(r => r.getBoundingClientRect().bottom > 160);
+    const prima = i < 0 ? 0 : righe()[i].getBoundingClientRect().top;
+    if (i <= 0 && prima > 160) return errori(mostra());
+    await errori(mostra());
+    const r = righe()[i];
+    if (r) scrollBy({top: r.getBoundingClientRect().top - prima, behavior: 'instant'});
+  }
+  const errori = p => p.catch(e => S.errore($('eroeDida'), e));
+
+  function bottoni(dove, voci, chiave) {
+    dove.replaceChildren(...Object.entries(voci).map(([k, testo]) => {
+      const b = el('button', '', testo); b.type = 'button'; b.setAttribute('aria-pressed', String(st[chiave] === k));
+      b.addEventListener('click', () => {
+        st[chiave] = k;
+        for (const x of dove.children) x.setAttribute('aria-pressed', String(x === b));
+        tieniFermo();
+      });
+      return b;
+    }));
+  }
+  const misura = () => document.documentElement.style.setProperty('--nav', `${document.querySelector('.nav').offsetHeight}px`);
+  addEventListener('resize', misura); misura();
+
+  Promise.all([S.carica('morphing.json'), S.carica('codice.json')]).then(([m, c]) => {
+    M = m; C = c;
+    bottoni($('sceltaCat'), NOMI, 'cat'); bottoni($('sceltaFam'), FAM, 'fam');
+    S.codice($('versioni'), C, ['crea_versioni'], {aperto: true});
+    return mostra();
+  }).catch(e => S.errore($('eroeDida'), e));
+}
+</script>
+</body>
+</html>

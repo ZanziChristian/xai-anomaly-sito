@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salienza e kNN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.scena{display:grid;gap:18px 28px;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);align-items:start}
+.tela{position:relative;aspect-ratio:4/3;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;touch-action:none}
+.tela canvas{position:absolute;inset:0;width:100%!important;height:100%!important;cursor:grab}
+.tela .stato{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--muted);pointer-events:none}
+.pannello h3{margin-top:0}
+.coppia{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.coppia figure{margin:0}
+.classifica{display:flex;gap:2px;margin:8px 0 2px;flex-wrap:nowrap}
+.classifica button{flex:1 1 0;min-width:6px;height:30px;border:0;border-radius:2px;padding:0;cursor:pointer}
+.classifica button[aria-current=true]{outline:2px solid var(--ink);outline-offset:1px}
+.estremi{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.lane{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0;background:var(--bg)}
+.lane b{font-family:var(--serif);font-weight:500;font-size:20px}
+.giro{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.giro>figure{flex:0 0 min(300px,78%);scroll-snap-align:start;margin:0;min-width:0}
+.giro .coppia{gap:4px}
+.passi dt{font-family:var(--serif);font-size:21px;margin-top:1.1em}
+.passi dd{margin:.3em 0 0}
+.carte{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+.carta{display:block;border:1px solid var(--line);border-radius:8px;padding:16px;text-decoration:none;color:var(--ink);background:var(--bg)}
+.carta b{font-family:var(--serif);font-weight:500;font-size:21px;display:block;margin-bottom:4px}
+.carta span{color:var(--muted);font-size:15px}
+.carta:hover{border-color:var(--blu)}
+@media(max-width:860px){.scena{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html" aria-current="page">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band" style="padding-bottom:18px"><div class="largo">
+  <div class="col" style="margin-left:0;max-width:780px">
+    <h1>La spiegazione di un classificatore aiuta a trovare i difetti?</h1>
+    <p class="lead">Due rilevatori di anomalie su MVTec AD, con la stessa rete. M1 guarda solo l'immagine. M2 guarda l'immagine e la mappa di salienza di un classificatore C2, cioè la spiegazione di dove C2 ha guardato. Se M2 trova i difetti meglio di M1, la spiegazione porta qualcosa che l'immagine da sola non dà.</p>
+  </div>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="largo">
+  <div class="scena">
+    <figure style="margin:0">
+      <div class="scelte" id="sceltaCat" role="group" aria-label="Categoria"></div>
+      <div class="scelte" id="sceltaSpazio" role="group" aria-label="Spazio del kNN"></div>
+      <div class="tela" id="tela"><span class="stato" id="stato">Carico la scena…</span></div>
+      <div class="legenda"><span><i style="background:var(--grigio)"></i>sane di training: la galleria del kNN</span><span><i style="background:var(--blu)"></i>sane di test</span><span><i style="background:var(--rosso)"></i>anomale di test</span></div>
+      <figcaption id="didaScena">Ogni punto è un'immagine. Trascina per ruotare, rotella o pizzico per avvicinarti, tocca un punto di test per vederlo.</figcaption>
+      <p class="piccolo" id="sceltaProiezione"></p>
+    </figure>
+    <aside class="pannello" aria-live="polite">
+      <h3 id="pTitolo">Un'immagine di test</h3>
+      <div class="coppia">
+        <figure><div class="tessera" id="pTest"></div><figcaption id="pTestDida">L'immagine di test</figcaption></figure>
+        <figure><div class="tessera" id="pVicino"></div><figcaption>La sana di training più vicina</figcaption></figure>
+      </div>
+      <p id="pNumeri" style="margin-top:12px"></p>
+      <p class="piccolo">Tutte le immagini di test in ordine di punteggio, dalla più normale alla più anomala:</p>
+      <div class="classifica" id="classifica" role="group" aria-label="Immagini di test in ordine di punteggio"></div>
+      <div class="estremi"><span>più vicina alle sane</span><span>più lontana</span></div>
+      <p id="pAuroc" class="piccolo" style="margin-top:10px"></p>
+    </aside>
+  </div>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">La domanda</h2>
+  <p>Il rilevatore è un kNN: la galleria sono le immagini sane di training, e il punteggio di un'immagine nuova è la distanza dalla sana più simile. Lontano da tutte le sane vuol dire anomalo. M1 e M2 differiscono solo nel vettore che descrive l'immagine.</p>
+  <div class="lane"><b>M1</b> · solo l'immagine
+    <div class="flusso"><span class="blocco">Immagine</span><span class="freccia">→</span><span class="blocco">ResNet18 congelata</span><span class="freccia">→</span><span class="blocco">layer4, 7 × 7 posizioni × 512</span><span class="freccia">→</span><span class="blocco">media delle 49 posizioni</span><span class="freccia">→</span><span class="blocco">kNN</span></div></div>
+  <div class="lane"><b>M2</b> · l'immagine e la mappa di C2
+    <div class="flusso"><span class="blocco">Immagine</span><span class="freccia">→</span><span class="blocco">ResNet18 congelata</span><span class="freccia">→</span><span class="blocco">layer4, 7 × 7 × 512</span><span class="freccia">→</span><span class="blocco s">media pesata con la mappa S</span><span class="freccia">→</span><span class="blocco">kNN</span></div>
+    <div class="flusso"><span class="blocco">Immagine</span><span class="freccia">→</span><span class="blocco c">C2: la stessa rete + una testa lineare su layer3</span><span class="freccia">→</span><span class="blocco s">Grad-CAM S, ridotta a 7 × 7</span></div></div>
+  <p>C2 usa la stessa rete congelata e aggiunge solo una testa lineare: M1 e M2 hanno gli stessi parametri, e la mappa è letteralmente la spiegazione della rete che fa anomaly detection. C2 ha imparato a distinguere una sana da una sua copia con un difetto finto; non ha mai visto un difetto vero. <a href="metodo.html">Come si addestra e come il kNN usa la mappa, passo per passo</a>.</p>
+  <h3>Come è disegnata la scena</h3>
+  <p>Lo spazio del kNN ha 512 dimensioni; la scena ne mostra 3. Sono state provate tre proiezioni, su tutte le 15 categorie e senza usare le etichette: PCA sulle sane di training, UMAP sulle sane di training con le immagini di test aggiunte dopo, e UMAP su sane e test insieme. Per ognuna due misure. Quanto la figura separa sane e anomale: l'AUROC del kNN rifatto in 3D. Quanto è fedele al kNN vero: la correlazione di rango tra la distanza dal vicino in 3D e quella vera.</p>
+  <div class="scroll"><table id="tabProiezioni"></table></div>
+  <p id="testoProiezioni" style="margin-top:12px"></p>
+</div></section>
+
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">I dati: MVTec AD</h2>
+    <p>Quindici categorie industriali, dieci oggetti e cinque texture. Il training contiene solo immagini sane; il test contiene sane e anomale, con la maschera del difetto. Nessuna anomalia vera entra mai nell'addestramento: né in C1, né in C2, né nel kNN.</p>
+  </div>
+  <div class="giro" id="giro" tabindex="0" aria-label="Le 15 categorie: una sana di training e la prima anomala della selezione"></div>
+  <div class="scelte"><button type="button" class="bottone" id="indietro">Precedenti</button><button type="button" class="bottone" id="avanti">Successive</button></div>
+  <p class="piccolo">A sinistra una sana di training, a destra la prima anomala dello split di selezione, con il bordo del difetto in ciano.</p>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">Come si risponde</h2>
+  <dl class="passi">
+    <dt>Una rete sola</dt>
+    <dd>ResNet18 pre-addestrata su ImageNet, congelata: nessuno la addestra mai. Tutto ciò che cambia tra un esperimento e l'altro è una testa lineare sopra di lei.</dd>
+    <dt>Due classificatori, C1 e C2</dt>
+    <dd>Tutti e due si addestrano con le sole immagini sane. C1 riconosce la categoria; la sua mappa indica dove sta l'oggetto. Lì si crea un difetto finto, con le ricette della classe, e C2 impara "sana o alterata". Il compito decide che cosa la mappa illumina. <a href="metodo.html">Passo per passo</a> · <a href="architetture.html">Le versioni provate prima</a>.</dd>
+    <dt>Una mappa di salienza</dt>
+    <dd>Grad-CAM su layer3 estrae da C2, per ogni immagine, dove C2 ha trovato l'evidenza per "alterata". È la mappa che ha passato i sanity check. <a href="mappe.html">Come si calcolano</a>.</dd>
+    <dt>Due kNN</dt>
+    <dd>M1 sul vettore medio di layer4. M2 in due modi: "pool", la media delle posizioni di layer4 pesata con la mappa, oppure "siamese", la mappa passata nella stessa rete come un'immagine e la sua distanza sommata a quella di M1.</dd>
+    <dt>Una misura</dt>
+    <dd>L'AUROC per categoria, la probabilità che un'anomala abbia un punteggio più alto di una sana, poi la media sulle 15. La differenza da M1 ha un intervallo al 95% dalle repliche bootstrap.</dd>
+    <dt>Tre controlli</dt>
+    <dd>Conf: M1 più il punteggio di C, senza mappa. Se M2 non lo supera, conta la decisione di C, non la sua spiegazione. Perm: la mappa di un'altra immagine. Cas: la mappa di una testa mai addestrata. Se questi due fanno come M2, la mappa di quell'immagine e di quel C non serve.</dd>
+    <dt>Un protocollo</dt>
+    <dd>Il test di ogni categoria è diviso: il 20% è lo split di selezione, dove si sceglie tutto; l'80% è lo split di valutazione, che si usa una volta sola, alla fine, con la variante congelata. Finora non è mai stato letto.</dd>
+  </dl>
+</div></section>
+
+<section class="band"><div class="col">
+  <h2 style="margin-top:0">A che punto siamo</h2>
+  <div class="cifre" id="cifre"></div>
+  <p id="statoTesto"></p>
+</div></section>
+
+<section class="band fondo"><div class="largo">
+  <div class="carte">
+    <a class="carta" href="metodo.html"><b>Come funziona</b><span>C1, i difetti finti, C2, la mappa e il kNN, passo per passo con i modelli veri.</span></a>
+    <a class="carta" href="risultati.html"><b>Risultati</b><span>Le colonne, le categorie, le quattro versioni di C2, i casi giusti e sbagliati.</span></a>
+    <a class="carta" href="mappe.html"><b>Mappe di salienza</b><span>Grad-CAM e Integrated Gradients passo per passo, e i sanity check che hanno scelto la mappa di C2.</span></a>
+    <a class="carta" href="architetture.html"><b>Architetture</b><span>Dal primo C di categoria ai due classificatori: compito, mappa e numeri di ogni versione.</span></a>
+    <a class="carta" href="vite.html"><b>Mappe della vite</b><span>Le stesse viti con tre mappe: C1 con IG, C2 con Grad-CAM e con IG.</span></a>
+    <a class="carta" href="difetti.html"><b>I difetti</b><span>I tipi di difetto di MVTec, classe per classe, i difetti finti accanto ai veri, e due ricette riga per riga.</span></a>
+  </div>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Progetto XAI e anomaly detection, Università di Firenze. Numeri dallo split di selezione.</span>
+  <span>Dati del kNN: <code>esporta_sito_c2.py</code>, proiezioni: <code>proiezioni.py</code></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+  const NOMI = {bottle: 'Bottiglia', cable: 'Cavo', capsule: 'Capsula', carpet: 'Tappeto', grid: 'Griglia', hazelnut: 'Nocciola', leather: 'Cuoio', metal_nut: 'Dado', pill: 'Pillola', screw: 'Vite', tile: 'Piastrella', toothbrush: 'Spazzolino', transistor: 'Transistor', wood: 'Legno', zipper: 'Cerniera'};
+  const SPAZI = {m1: 'M1: solo l\'immagine', pool: 'M2: immagine + mappa di C2'};
+  const METODI = {pca: 'PCA, sane di training', umap: 'UMAP, sane di training', umap_insieme: 'UMAP, sane e test insieme'};
+  const st = {cat: 'leather', spazio: 'm1', scelto: null};
+  let K, KS, R, G;
+
+  // ---------------------------------------------------------------- colori dal CSS
+  function colore(varCss) {
+    const p = document.createElement('span');
+    p.style.color = `var(${varCss})`;
+    document.body.append(p);
+    const c = getComputedStyle(p).color;
+    p.remove();
+    return c;
+  }
+
+  // ---------------------------------------------------------------- la scena 3D
+  const tela = document.getElementById('tela');
+  let renderer, scena, camera, controlli, punti = null, linea, alone, osserva;
+  const sfera = {}, materiali = {};
+
+  function normalizzati(spazio) {
+    // Centro e scala presi dalle sane di training: il raggio quadratico medio vale 1.
+    const tr = spazio.train;
+    let r = 0;
+    for (const p of tr) r += p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+    r = Math.sqrt(r / tr.length) || 1;
+    const f = p => new THREE.Vector3(p[0] / r, p[1] / r, p[2] / r);
+    return {train: tr.map(f), test: spazio.test.map(f)};
+  }
+
+  function iniziaScena() {
+    if (typeof THREE === 'undefined') throw new Error('three.js non si è caricato');
+    renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    tela.prepend(renderer.domElement);
+    scena = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(40, 4 / 3, 0.05, 50);
+    camera.position.set(2.9, 2.0, 3.1);
+    scena.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const luce = new THREE.DirectionalLight(0xffffff, 0.55); luce.position.set(3, 5, 4); scena.add(luce);
+    controlli = new THREE.OrbitControls(camera, renderer.domElement);
+    controlli.enablePan = false; controlli.minDistance = 1.2; controlli.maxDistance = 9;
+    controlli.addEventListener('change', disegna);
+    sfera.piccola = new THREE.SphereGeometry(0.03, 10, 8);
+    sfera.grande = new THREE.SphereGeometry(0.062, 18, 14);
+    for (const [k, v] of [['train', '--grigio'], ['sana', '--blu'], ['anom', '--rosso'], ['ink', '--ink']])
+      materiali[k] = new THREE.MeshLambertMaterial({color: new THREE.Color(colore(v))});
+    linea = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({color: new THREE.Color(colore('--ink'))}));
+    alone = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), new THREE.MeshBasicMaterial({color: new THREE.Color(colore('--ink')), transparent: true, opacity: 0.18}));
+    scena.add(linea, alone);
+    osserva = new ResizeObserver(dimensiona); osserva.observe(tela);
+    // clic su un punto di test
+    const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+    let giu = null;
+    renderer.domElement.addEventListener('pointerdown', e => { giu = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!giu || Math.hypot(e.clientX - giu[0], e.clientY - giu[1]) > 6 || !punti) return;
+      const b = renderer.domElement.getBoundingClientRect();
+      mouse.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
+      ray.setFromCamera(mouse, camera);
+      const hit = ray.intersectObjects(punti.test)[0];
+      if (hit) scegli(hit.object.userData.i);
+    });
+    // cambia il colore se cambia il tema (data-theme o preferenza del sistema)
+    const ritinta = () => { for (const [k, v] of [['train', '--grigio'], ['sana', '--blu'], ['anom', '--rosso'], ['ink', '--ink']]) materiali[k].color.set(colore(v));
+      linea.material.color.set(colore('--ink')); alone.material.color.set(colore('--ink')); disegna(); };
+    new MutationObserver(ritinta).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ritinta);
+  }
+
+  function dimensiona() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    disegna();
+  }
+  function disegna() { if (renderer) renderer.render(scena, camera); }
+
+  function costruisci() {
+    if (punti) { scena.remove(punti.gruppo); punti.gruppo.traverse(o => o.isInstancedMesh && o.dispose()); }
+    const k = K[st.cat], pos = normalizzati(k.spazi[st.spazio]);
+    const gruppo = new THREE.Group();
+    const train = new THREE.InstancedMesh(sfera.piccola, materiali.train, pos.train.length);
+    const m = new THREE.Matrix4();
+    pos.train.forEach((p, i) => { m.makeTranslation(p.x, p.y, p.z); train.setMatrixAt(i, m); });
+    gruppo.add(train);
+    const test = pos.test.map((p, i) => {
+      const s = new THREE.Mesh(sfera.grande, k.etichette[i] ? materiali.anom : materiali.sana);
+      s.position.copy(p); s.userData.i = i; gruppo.add(s); return s;
+    });
+    scena.add(gruppo);
+    punti = {gruppo, train, test, pos};
+  }
+
+  // Passaggio tra M1 e M2: ogni punto scivola dalla posizione in uno spazio a quella
+  // nell'altro (l'unico movimento della pagina; immediato con "riduci movimento").
+  function sposta(nuovo) {
+    const k = K[st.cat], da = punti.pos, a = normalizzati(k.spazi[nuovo]);
+    const m = new THREE.Matrix4(), t0 = performance.now(), durata = S.ridotto() ? 0 : 900;
+    const passo = ora => {
+      const u = durata ? Math.min((ora - t0) / durata, 1) : 1, e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
+      da.train.forEach((p, i) => { const q = p.clone().lerp(a.train[i], e); m.makeTranslation(q.x, q.y, q.z); punti.train.setMatrixAt(i, m); });
+      punti.train.instanceMatrix.needsUpdate = true;
+      punti.test.forEach((s, i) => s.position.copy(da.test[i].clone().lerp(a.test[i], e)));
+      evidenzia(); disegna();
+      if (u < 1) requestAnimationFrame(passo); else punti.pos = a;
+    };
+    requestAnimationFrame(passo);
+  }
+
+  function evidenzia() {
+    if (!punti || st.scelto == null) return;
+    const k = K[st.cat], sp = k.spazi[st.spazio], i = st.scelto;
+    const p = punti.test[i].position, v = sp.vicino[i];
+    const mm = new THREE.Matrix4(); punti.train.getMatrixAt(v, mm);
+    const q = new THREE.Vector3().setFromMatrixPosition(mm);
+    linea.geometry.setFromPoints([p, q]);
+    alone.position.copy(p);
+  }
+
+  // ---------------------------------------------------------------- il pannello
+  function scegli(i) {
+    st.scelto = i;
+    const k = K[st.cat], sp = k.spazi[st.spazio], v = sp.vicino[i], anom = k.etichette[i] === 1;
+    const nt = k.etichette.length, rt = Math.ceil(nt / 8);
+    S.tessera(document.getElementById('pTest'), st.spazio === 'm1' ? k.mosaico_test : k.mosaico_test_mappa, i, 8, rt);
+    S.tessera(document.getElementById('pVicino'), k.mosaico_train, v, 20, Math.ceil(k.n_train / 20));
+    document.getElementById('pTitolo').textContent = anom ? `Anomala: difetto "${k.difetti[i]}"` : 'Sana di test';
+    document.getElementById('pTestDida').textContent = st.spazio === 'm1' ? 'L\'immagine di test' : 'L\'immagine di test con la mappa di C2';
+    const z = (sp.distanza[i] - sp.loo_media) / sp.loo_std;
+    document.getElementById('pNumeri').textContent = `Distanza dalla sana più vicina: ${S.fmt(sp.distanza[i], 2)}. Una sana di training dista in media ${S.fmt(sp.loo_media, 2)} dalle altre (deviazione standard ${S.fmt(sp.loo_std, 2)}): questa immagine sta a ${S.segno(z, 1)} deviazioni standard.`;
+    for (const b of document.getElementById('classifica').children) b.setAttribute('aria-current', String(Number(b.dataset.i) === i));
+    evidenzia(); disegna();
+  }
+
+  function classifica() {
+    const k = K[st.cat], sp = k.spazi[st.spazio];
+    const ordine = sp.distanza.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
+    const el = document.getElementById('classifica');
+    el.replaceChildren(...ordine.map(([d, i]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.i = i;
+      b.style.background = k.etichette[i] ? 'var(--rosso)' : 'var(--blu)';
+      b.setAttribute('aria-label', `${k.etichette[i] ? 'anomala' : 'sana'}, distanza ${S.fmt(d, 2)}`);
+      b.title = `${k.etichette[i] ? `anomala (${k.difetti[i]})` : 'sana'}: distanza ${S.fmt(d, 2)}`;
+      b.addEventListener('click', () => scegli(i));
+      return b;
+    }));
+    const a1 = k.spazi.m1.auroc, a2 = k.spazi.pool.auroc;
+    document.getElementById('pAuroc').textContent = `AUROC su ${NOMI[st.cat].toLowerCase()} (selezione, ${k.etichette.length} immagini): M1 ${S.fmt(a1, 3)}, M2 pool ${S.fmt(a2, 3)}. L'AUROC è la probabilità che un'anomala stia a destra di una sana in questa fila.`;
+    document.getElementById('didaScena').textContent = `Ogni punto è un'immagine di ${NOMI[st.cat].toLowerCase()}. Le posizioni sono una proiezione UMAP a 3 dimensioni dello spazio vero a 512 dimensioni. Distanze, vicini e AUROC sono calcolati nello spazio completo, e la linea va al vicino vero. In questa categoria, con ${st.spazio === 'm1' ? 'M1' : 'M2'}, il kNN rifatto nella figura ha AUROC ${S.fmt(sp.auroc_3d, 2)} (quella vera è ${S.fmt(sp.auroc, 2)}). Trascina per ruotare, tocca un punto di test.`;
+  }
+
+  function bottoni(el, voci, chiave, cambia) {
+    el.replaceChildren(...Object.entries(voci).map(([k, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String(st[chiave] === k));
+      b.addEventListener('click', () => { if (st[chiave] === k) return; for (const x of el.children) x.setAttribute('aria-pressed', String(x.dataset.k === k)); cambia(k); });
+      return b;
+    }));
+  }
+
+  function primaAnomala() { return K[st.cat].etichette.indexOf(1); }
+
+  // ---------------------------------------------------------------- galleria e cifre
+  function galleria() {
+    const giro = document.getElementById('giro'), righe = G.voci.length;
+    giro.replaceChildren(...G.voci.map((v, i) => {
+      const f = document.createElement('figure'), c = document.createElement('div'); c.className = 'coppia';
+      for (const col of [0, 1]) { const t = document.createElement('div'); t.className = 'tessera'; S.tessera(t, G.mosaico, i * 2 + col, 2, righe); c.append(t); }
+      const cap = document.createElement('figcaption');
+      cap.textContent = `${v.categoria} · ${v.texture ? 'texture' : 'oggetto'} · difetto "${v.difetto}"`;
+      f.append(c, cap); return f;
+    }));
+    const scorri = d => giro.scrollBy({left: d * giro.clientWidth * 0.8, behavior: S.ridotto() ? 'auto' : 'smooth'});
+    document.getElementById('indietro').addEventListener('click', () => scorri(-1));
+    document.getElementById('avanti').addEventListener('click', () => scorri(1));
+    giro.addEventListener('keydown', e => { if (e.key === 'ArrowRight') scorri(1); if (e.key === 'ArrowLeft') scorri(-1); });
+  }
+
+  function cifre() {
+    const v = R.varianti.classe;
+    const voci = [[S.fmt(v.m1.auroc, 3), 'M1, solo l\'immagine: AUROC media sulle 15 categorie'],
+      [S.fmt(v.pool.auroc, 3), 'M2 pool, con la Grad-CAM di C2'],
+      [S.fmt(v.conf.auroc, 3), 'conf: M1 più il logit di C2, senza mappa'],
+      [S.fmt(v.c2.auroc, 3), 'c2: il logit di C2 da solo']];
+    document.getElementById('cifre').replaceChildren(...voci.map(([v, t]) => {
+      const d = document.createElement('div'); d.className = 'cifra'; const b = document.createElement('b'); b.textContent = v; const s = document.createElement('span'); s.textContent = t; d.append(b, s); return d;
+    }));
+    const pc = v.pool_vs_conf;
+    document.getElementById('statoTesto').textContent = `Con C2 addestrato sui difetti finti della classe e la sua Grad-CAM su layer3, M2 pool supera M1 di ${S.segno(v.pool.auroc - v.m1.auroc, 3)}, con l'intervallo ${S.intervallo(v.pool.basso, v.pool.alto, 3)} tutto sopra zero. Contro conf l'intervallo è ${S.intervallo(pc.basso, pc.alto, 3)}: contiene lo zero, quindi per la regola la mappa non aiuta ancora. Con la mappa di un'altra immagine o di una testa casuale pool crolla (${S.fmt(v.pool_perm.auroc, 3)} e ${S.fmt(v.pool_cas.auroc, 3)}). Lo split di valutazione resta chiuso finché la variante non è scelta.`;
+  }
+
+  // La tabella delle tre proiezioni: medie sulle 15 categorie, da proiezioni.py.
+  function proiezioni() {
+    const sint = KS.sintesi, tab = document.getElementById('tabProiezioni');
+    tab.innerHTML = '<thead><tr><th>Proiezione</th><th class="n">AUROC in 3D, M1</th><th class="n">AUROC in 3D, M2</th><th class="n">Fedeltà, M1</th><th class="n">Fedeltà, M2</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    for (const [m, nome] of Object.entries(METODI)) {
+      const tr = document.createElement('tr'); if (m === KS.metodo) tr.className = 'scelto';
+      for (const [t, cl] of [[nome, ''], [S.fmt(sint[`m1_${m}`].auroc_3d, 3), 'n'], [S.fmt(sint[`pool_${m}`].auroc_3d, 3), 'n'], [S.fmt(sint[`m1_${m}`].spearman, 2), 'n'], [S.fmt(sint[`pool_${m}`].spearman, 2), 'n']]) {
+        const td = document.createElement('td'); td.textContent = t; if (cl) td.className = cl; tr.append(td);
+      }
+      tb.append(tr);
+    }
+    tab.append(tb);
+    const u = sint.pool_umap_insieme, p = sint.pool_pca;
+    document.getElementById('testoProiezioni').textContent =
+      `La scena usa UMAP su sane e test insieme: è quella che separa di più (AUROC in 3D ${S.fmt(sint.m1_umap_insieme.auroc_3d, 3)} e ${S.fmt(u.auroc_3d, 3)}, contro ${S.fmt(sint.m1_pca.auroc_3d, 3)} e ${S.fmt(p.auroc_3d, 3)} della PCA), ed è fedele quanto la PCA. ` +
+      `UMAP con le immagini di test aggiunte dopo è la peggiore: mette ogni immagine nuova vicino alle sane che le somigliano di più, anche quando è lontana, e così nasconde le anomale. ` +
+      `Nessuna proiezione è fedele del tutto: le AUROC vere sono ${S.fmt(sint.m1_pca.auroc_vera, 3)} (M1) e ${S.fmt(p.auroc_vera, 3)} (M2), più alte di quelle in 3D, e in qualche categoria la figura separa più del kNN vero (la griglia con M1). Per questo la didascalia della scena dà, per ogni categoria, le due AUROC. Le immagini di test non cambiano il punteggio: il kNN usa solo le sane di training come galleria.`;
+    document.getElementById('sceltaProiezione').textContent = 'Proiezione UMAP a 3 dimensioni, adattata a sane e test insieme senza etichette: perché questa, sotto in "Come è disegnata la scena".';
+  }
+
+  Promise.all([S.carica('c2_scena.json'), S.carica('c2_risultati.json'), S.carica('galleria.json')]).then(([k, r, g]) => {
+    KS = k; K = k.categorie; R = r; G = g;
+    galleria(); cifre(); proiezioni();
+    try { iniziaScena(); } catch (e) { S.errore(document.getElementById('stato'), e); return; }
+    document.getElementById('stato').textContent = '';
+    bottoni(document.getElementById('sceltaCat'), NOMI, 'cat', c => { st.cat = c; st.scelto = null; costruisci(); classifica(); scegli(primaAnomala()); });
+    bottoni(document.getElementById('sceltaSpazio'), SPAZI, 'spazio', s => { const da = st.spazio; st.spazio = s; classifica(); scegli(st.scelto); sposta(s); });
+    costruisci(); classifica(); scegli(primaAnomala()); dimensiona();
+  }).catch(e => S.errore(document.getElementById('stato'), e));
+}
+</script>
+</body>
+</html>

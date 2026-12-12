@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Difetti veri e finti, classe per classe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.classe{padding:26px 0;border-top:1px solid var(--line)}
+.classe h3{margin:0 0 .6em}
+.classe h3 small{font:14px var(--sans);color:var(--muted);margin-left:8px}
+.tipi{display:grid;gap:20px 16px;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr))}
+.tipo b{display:block;margin-top:8px;font-size:15px;overflow-wrap:anywhere}
+.tipo p{font-size:14.5px;line-height:1.45;margin:2px 0 6px}
+.ops{display:flex;flex-wrap:wrap;gap:5px}
+.ops span{border:1px solid var(--blu);color:var(--blu);border-radius:4px;padding:1px 7px;font-size:13px}
+.tipo.spento{display:none}
+.riga{padding:20px 0;border-top:1px solid var(--line)}
+.riga h3{margin:0}.riga h3+p{margin:2px 0 12px}
+.coppia{display:grid;gap:14px 28px;grid-template-columns:3fr 4fr}
+.coppia b{display:block;font-size:14px;margin-bottom:6px}
+.file{display:grid;gap:6px}
+@media(max-width:700px){.coppia{grid-template-columns:minmax(0,1fr)}}
+.passo-r{display:grid;gap:12px 26px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;padding:20px 0;border-top:1px solid var(--line)}
+.passo-r pre.py{border:1px solid var(--line);border-radius:6px;background:var(--code);white-space:pre;overflow-x:auto}
+.passo-r .n-passo{font-family:var(--serif);color:var(--blu);font-size:15px;margin:0 0 6px}
+.passo-r .valori{font:13px var(--mono);color:var(--muted);margin:6px 0 0}
+.passo-r img{width:100%;max-width:320px;height:auto;border-radius:4px;display:block}
+.inizio{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.inizio figure{margin:0}
+@media(max-width:820px){.passo-r{grid-template-columns:minmax(0,1fr)}.inizio{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html" aria-current="page">Difetti</a>
+</div></nav>
+<header class="band"><div class="col">
+  <h1>Difetti veri e finti, classe per classe</h1>
+  <p class="lead" id="lead">Carico i dati…</p>
+  <p>Qui sotto ogni difetto finto sta accanto a quelli veri dello stesso tipo. Dal 9 dicembre C2 è addestrato con questi difetti: <a href="metodo.html#c2">come</a> e <a href="risultati.html">con quali risultati</a>.</p>
+</div></header>
+<section class="band fondo" id="ricetta"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Due ricette, riga per riga</h2>
+    <p>Ogni ricetta è una funzione Python di poche righe che riceve una sana, la zona dell'oggetto e un generatore di numeri casuali, e restituisce la copia con il difetto. Qui ce ne sono due: la crepa della nocciola ("crack") e il filetto limato della vite ("thread_top"). Accanto a ogni riga c'è quello che quella riga ha prodotto. Le immagini vengono dall'esecuzione del codice vero, registrata riga per riga mentre gira, senza riscriverlo. Sono ritagliate attorno al difetto e ingrandite: il riquadro giallo nelle immagini intere mostra dove.</p>
+    <p>La ricetta della nocciola ha due rami, e un numero a caso sceglie quale: scegli il ramo per seguirlo.</p>
+  </div>
+  <div class="scelte" id="sceltaRicetta" role="group" aria-label="Ricetta"></div>
+  <div class="scelte" id="sceltaRamo" role="group" aria-label="Ramo della ricetta"></div>
+  <div class="inizio" id="inizio"></div>
+  <div id="passiRicetta"></div>
+  <div id="codiceRicetta"></div>
+</div></section>
+
+<main class="band" style="padding-top:0"><div class="largo">
+  <h2>Veri e finti a confronto</h2>
+  <div class="scelte" id="pClasse" role="group" aria-label="Classe"></div>
+  <label class="piccolo" style="display:inline-flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="pIntero"> Mostra l'immagine intera</label>
+  <div id="pilota"></div>
+  <p class="piccolo">Niente è scelto a mano. I veri sono i primi di ogni tipo nello split di selezione, al massimo tre. I finti partono dalle prime quattro immagini sane di training, con i semi casuali 0, 1, 2 e 3. Nessun pixel di un'anomala vera entra in un difetto finto.</p>
+  <h3>Che cosa non è ancora a posto</h3>
+  <ul>
+    <li>Alcuni finti sono più regolari dei veri: i tagli e i buchi del tappeto hanno il bordo troppo netto, la capsula schiacciata è troppo simmetrica, la cerniera si apre sempre a fuso.</li>
+    <li>Altri si riconoscono ancora: il dado capovolto ha strisce più uniformi del vero, i grovigli della griglia si vedono meno, il seme della nocciola rotta ha rughe troppo uniformi.</li>
+    <li>Per certi tipi la selezione ha una o due immagini vere. La ricetta imita quelle, e potrebbe non somigliare alle altre.</li>
+    <li>I tipi di difetto vengono dai nomi delle cartelle di test, e il loro aspetto dalle anomale della selezione. M1 non ha queste informazioni. I due controlli sono stati fatti il 9 dicembre: la stessa catena con difetti uguali per tutte le classi, e i tipi divisi tra imitati e lasciati fuori apposta. Imitare un tipo aiuta C2 a riconoscerlo; M2 pool invece perde poco con i difetti generici. <a href="risultati.html">I numeri</a>.</li>
+  </ul>
+  <h2>Tutti i tipi, per operazione</h2>
+  <p>Scegli un'operazione per vedere quali difetti imita.</p>
+  <div class="scelte" id="filtro" role="group" aria-label="Operazione"></div>
+  <p id="spiega" aria-live="polite"></p>
+  <label class="piccolo" style="display:inline-flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="bordo" checked> Mostra il contorno della maschera vera</label>
+  <p class="piccolo">Ogni immagine è la prima anomala di quel tipo nello split di selezione, e l'area è la mediana sulle sole anomale della selezione. Dello split di valutazione si è contato solo il numero di file.</p>
+  <div id="classi"></div>
+</div></main>
+<footer class="band piede"><div class="largo"><span><a href="morphing.html">Il morphing passo per passo</a></span>
+  <span>Elenco delle ricette in <code>difetti_classe.py</code></span></div></footer>
+<script src="comune.js"></script>
+<script>
+// La ricetta riga per riga (dati da costruisci_ricetta.py). Il codice arriva come HTML
+// generato da costruisci_sito.evidenzia (html.escape); tutto il resto entra come testo.
+S.carica('ricetta.json').then(Q => {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const NOMI_R = {nocciola: 'Nocciola, crack', vite: 'Vite, thread_top'};
+  const RAMI = {crepa: 'Crepa lungo una linea', pezzo: 'Pezzo di guscio mancante', filetto: 'Un giro di filetto limato'};
+  let ric = Q.ricette[0], ramo = Object.keys(ric.rami)[0];
+  const figura = (src, testo) => { const f = el('figure'); const i = el('img'); i.src = src; i.alt = testo; i.style.width = '100%'; i.style.borderRadius = '4px'; f.append(i, el('figcaption', '', testo)); return f; };
+  const gruppo = (id, voci, attivo, cambia) => {
+    const g = document.getElementById(id);
+    g.replaceChildren(...Object.entries(voci).map(([k, t]) => {
+      const b = el('button', '', t); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(k === attivo));
+      b.addEventListener('click', () => { for (const x of g.children) x.setAttribute('aria-pressed', String(x.dataset.k === k)); cambia(k); });
+      return b;
+    }));
+    g.style.display = Object.keys(voci).length < 2 ? 'none' : '';   // .scelte e' flex: hidden non basterebbe
+  };
+  function mostra() {
+    const R = ric.rami[ramo];
+    document.getElementById('inizio').replaceChildren(
+      figura(R.partenza, 'La sana di partenza (training)'), figura(ric.zona, 'La zona dell\'oggetto, da C1'),
+      figura(R.fine, 'La copia con il difetto'), figura(ric.vera, `Un difetto vero dello stesso tipo, dalla selezione (${ric.vera_file})`));
+    document.getElementById('passiRicetta').replaceChildren(...R.passi.map(p => {
+      const d = el('div', 'passo-r'), sx = el('div'), dx = el('div');
+      sx.append(el('p', 'n-passo', `Riga ${p.riga}`));
+      const pre = el('pre', 'py'); const r = el('span', 'r'); r.dataset.n = p.riga;
+      r.innerHTML = p.html.trim() ? p.html.replace(/^ {4}/, '') : ' ';   // via il primo rientro, quello del corpo della funzione
+      pre.append(r); sx.append(pre, el('p', '', p.spiegazione));
+      if (p.valori.length) sx.append(el('p', 'valori', p.valori.join('   ')));
+      if (p.img) { const im = el('img'); im.src = p.img; im.alt = `Il risultato della riga ${p.riga}`; im.loading = 'lazy'; dx.append(im); }
+      d.append(sx, dx); return d;
+    }));
+    const cod = document.getElementById('codiceRicetta'); cod.replaceChildren();
+    S.codice(cod, {[ric.funzione]: {file: ric.file, riga: ric.inizio, html: ric.codice.map(c => c[1]).join('\n')}}, [ric.funzione], {titolo: 'Tutta la funzione: '});
+    S.codice(cod, ric.aiutanti, Object.keys(ric.aiutanti), {titolo: 'Le funzioni che la ricetta chiama: '});
+  }
+  const rami = () => gruppo('sceltaRamo', Object.fromEntries(Object.keys(ric.rami).map(k => [k, RAMI[k] || k])), ramo, k => { ramo = k; mostra(); });
+  gruppo('sceltaRicetta', Object.fromEntries(Q.ricette.map(x => [x.id, NOMI_R[x.id] || x.id])), ric.id, k => {
+    ric = Q.ricette.find(x => x.id === k); ramo = Object.keys(ric.rami)[0]; rami(); mostra();
+  });
+  rami(); mostra();
+}).catch(e => S.errore(document.getElementById('passiRicetta'), e));
+
+const NOMI = {bottle: 'Bottiglia', cable: 'Cavo', capsule: 'Capsula', carpet: 'Tappeto', grid: 'Griglia', hazelnut: 'Nocciola',
+  leather: 'Cuoio', metal_nut: 'Dado', pill: 'Pillola', screw: 'Vite', tile: 'Piastrella', toothbrush: 'Spazzolino',
+  transistor: 'Transistor', wood: 'Legno', zipper: 'Cerniera'};
+S.carica('pilota.json').then(P => {
+  const $ = id => document.getElementById(id);
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const colonne = P.veri + P.finti;
+  let tessere = [], scelta = P.categorie[0];
+  const disegna = () => { for (const x of tessere) S.tessera(x.im, scelta[$('pIntero').checked ? 'intero' : 'vicino'], x.i, colonne, scelta.tipi.length); };
+  // Una fila di immagini dello stesso tipo: le tessere da `da`, quante ce ne sono davvero
+  const fila = (titolo, t, r, da, n, posti) => {
+    const d = el('div'), g = el('div', 'file');
+    g.style.gridTemplateColumns = `repeat(${posti}, minmax(0, 1fr))`;
+    for (let k = 0; k < n; k++) {
+      const im = el('div', 'tessera');
+      im.setAttribute('role', 'img'); im.setAttribute('aria-label', `${t.tipo}, ${titolo.toLowerCase()} ${k + 1}`);
+      tessere.push({im, i: r * colonne + da + k}); g.append(im);
+    }
+    d.append(el('b', '', titolo), g); return d;
+  };
+  const mostra = c => {
+    scelta = c; tessere = []; $('pilota').replaceChildren();
+    for (const b of $('pClasse').children) b.setAttribute('aria-pressed', String(b.dataset.k === c.nome));
+    c.tipi.forEach((t, r) => {
+      const s = el('section', 'riga'), d = el('div', 'coppia');
+      d.append(fila('Veri', t, r, 0, t.n_veri, P.veri), fila('Finti', t, r, P.veri, P.finti, P.finti));
+      s.append(el('h3', '', t.tipo), el('p', '', t.cosa), d);
+      S.codice(s, P.codice, t.funzioni);
+      $('pilota').append(s);
+    });
+    disegna();
+  };
+  for (const c of P.categorie) {
+    const b = el('button', '', NOMI[c.nome]); b.type = 'button'; b.dataset.k = c.nome;
+    b.addEventListener('click', () => mostra(c)); $('pClasse').append(b);
+  }
+  $('pIntero').addEventListener('change', disegna);
+  mostra(scelta);
+}).catch(e => S.errore(document.getElementById('pilota'), e));
+S.carica('difetti.json').then(D => {
+  const $ = id => document.getElementById(id);
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const tutti = D.categorie.flatMap(c => c.tipi), tessere = [];
+  $('lead').textContent = `MVTec AD ha ${tutti.length} tipi di difetto in ${D.categorie.length} classi. Ora ognuno ha la sua versione finta, fatta a partire da un'immagine sana.`;
+  for (const c of D.categorie) {
+    const s = el('section', 'classe'), h = el('h3', '', NOMI[c.nome]), g = el('div', 'tipi');
+    h.append(el('small', '', `${c.nome}, ${c.texture ? 'texture' : 'oggetto'}`));
+    c.tipi.forEach((t, i) => {
+      const d = el('div', 'tipo'), im = el('div', 'tessera'), o = el('div', 'ops');
+      im.setAttribute('role', 'img'); im.setAttribute('aria-label', `${c.nome}, ${t.tipo}`);
+      for (const k of t.operazioni) o.append(el('span', '', D.operazioni[k][0]));
+      d.append(im, el('b', '', t.tipo), el('p', '', t.cosa), o,
+        el('div', 'piccolo', `${t.n} immagini nel test; area ${S.fmt(100 * t.area, 1)}%`));
+      tessere.push({d, im, t, c, i}); g.append(d);
+    });
+    s.append(h, g); $('classi').append(s);
+  }
+  const disegna = () => { for (const x of tessere) S.tessera(x.im, x.c.img, x.i + ($('bordo').checked ? x.c.tipi.length : 0), x.c.tipi.length, 2); };
+  $('bordo').addEventListener('change', disegna); disegna();
+  const voci = {tutte: ['Tutte', ''], ...D.operazioni};
+  const scegli = k => {
+    for (const b of $('filtro').children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
+    let n = 0; const classi = new Set();
+    for (const x of tessere) {
+      const si = k === 'tutte' || x.t.operazioni.includes(k);
+      x.d.classList.toggle('spento', !si);
+      if (si) { n++; classi.add(x.c.nome); }
+    }
+    for (const s of document.querySelectorAll('.classe')) s.hidden = !s.querySelector('.tipo:not(.spento)');
+    $('spiega').textContent = k === 'tutte' ? '' : `${voci[k][1]}. Serve a ${n} ${n === 1 ? 'tipo' : 'tipi'} in ${classi.size} ${classi.size === 1 ? 'classe' : 'classi'}.`;
+  };
+  for (const [k, v] of Object.entries(voci)) {
+    const b = el('button', '', v[0]); b.type = 'button'; b.dataset.k = k;
+    b.addEventListener('click', () => scegli(k)); $('filtro').append(b);
+  }
+  scegli('tutte');
+}).catch(e => S.errore(document.getElementById('lead'), e));
+</script>
+</body>
+</html>

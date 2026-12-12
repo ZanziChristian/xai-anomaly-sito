@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mappe di salienza</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.eroe{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.eroe figure{margin:0}
+.formula{font-family:var(--serif);font-size:19px;background:var(--panel);border-radius:6px;padding:12px 16px;margin:1em 0;overflow-x:auto;white-space:nowrap}
+.canali{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.canali figure{margin:0}.canali figcaption{font-size:12.5px;line-height:1.35}
+.due{display:grid;gap:22px 32px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.fig{position:relative;min-height:220px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:12.5px var(--sans);fill:var(--muted)}
+.griglia-s{display:grid;grid-template-columns:150px repeat(7,minmax(84px,1fr));gap:4px;min-width:760px;align-items:center;font-size:12.5px}
+.griglia-s .tit{color:var(--muted);text-align:center;line-height:1.25}
+.griglia-s .met{font-size:13px;padding-right:6px}
+.griglia-s .met.ok{font-weight:600}
+.due.sanita{grid-template-columns:minmax(0,220px) minmax(0,1fr)}
+@media(max-width:760px){.due,.due.sanita{grid-template-columns:minmax(0,1fr)}.eroe{grid-template-columns:repeat(3,minmax(0,1fr))}.canali{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html" aria-current="page">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h1>Come nasce una mappa di salienza</h1>
+    <p class="lead">Una mappa di salienza risponde a una domanda su un classificatore: quali parti dell'immagine hanno spinto il suo punteggio? Qui le due risposte usate nel progetto, Grad-CAM e Integrated Gradients, calcolate passo per passo su una nocciola crepata dello split di selezione.</p>
+  </div>
+  <div class="eroe">
+    <figure><img data-e="anomala_bordo" alt="Nocciola con una crepa"><figcaption id="didaImg">La nocciola; in ciano il bordo del difetto vero</figcaption></figure>
+    <figure><img data-e="gc_c2" alt="Grad-CAM di C2"><figcaption>Grad-CAM di C2, 14 × 14 ingrandita</figcaption></figure>
+    <figure><img data-e="ig" alt="Integrated Gradients di C2"><figcaption>Integrated Gradients di C2, 224 × 224</figcaption></figure>
+  </div>
+  <p class="piccolo" style="margin-top:12px">Qui C2 è la versione del 3 dicembre: una testa a un logit sulla media di layer3, addestrata a dire "alterata" sulle copie del morphing. Entrambe le mappe spiegano lo stesso logit, alto quando C2 vede un'alterazione. Il calcolo è lo stesso per il C2 attuale, addestrato con i difetti di classe: le sue mappe sono in <a href="metodo.html">Come funziona</a> e <a href="risultati.html#casi">Risultati</a>.</p>
+</div></header>
+
+<section class="band fondo" id="gradcam"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Grad-CAM</h2>
+    <p>Grad-CAM (2017) parte da un layer convoluzionale con K canali: ogni canale A<sub>k</sub> è una griglia h × w di attivazioni, una specie di rilevatore che si accende dove trova il suo motivo. Il peso di un canale è la media del gradiente del logit y rispetto a quel canale; la mappa è la somma pesata dei canali, tenuta solo dove è positiva.</p>
+    <div class="formula">α<sub>k</sub> = media<sub>i,j</sub> ∂y / ∂A<sub>k</sub>(i, j) &nbsp;&nbsp;&nbsp; S = ReLU( Σ<sub>k</sub> α<sub>k</sub> A<sub>k</sub> )</div>
+    <p>Nelle nostre reti la testa è lineare sulla media del layer: y = Σ<sub>k</sub> w<sub>k</sub> · media(A<sub>k</sub>) + b. Il gradiente vale allora w<sub>k</sub> / (h · w) in ogni posizione, quindi α<sub>k</sub> = w<sub>k</sub> / (h · w). Ne seguono due fatti, che <code>esporta_sito.py</code> controlla sui dati veri: Grad-CAM coincide con la CAM classica, e la mappa prima della ReLU somma esattamente a y − b. La mappa è una ripartizione del logit tra le posizioni.</p>
+    <div class="scelte" id="sceltaGc" role="group" aria-label="Quale classificatore"></div>
+    <p id="gcIntro"></p>
+  </div>
+  <div class="due">
+    <div>
+      <h3 style="margin-top:.4em">I canali che contano di più</h3>
+      <p class="piccolo">Le attivazioni dei canali con il contributo w<sub>k</sub> · media(A<sub>k</sub>) più grande in valore assoluto; ogni tessera ha la scala sul proprio massimo.</p>
+      <div class="canali" id="canali"></div>
+    </div>
+    <div>
+      <h3 style="margin-top:.4em">La somma, un canale alla volta</h3>
+      <label class="cursore" for="nCanali">Canali sommati, dal contributo più grande: <b id="nCanaliV"></b></label>
+      <input type="range" id="nCanali" min="1" value="8">
+      <div class="griglia" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <figure><canvas class="mappa" id="parziale"></canvas><figcaption>Σ w<sub>k</sub> A<sub>k</sub> / (h · w) con segno: rosso spinge verso il logit, blu contro (scala propria, bianco = 0)</figcaption></figure>
+        <figure><canvas class="mappa" id="relu"></canvas><figcaption>La mappa finale con tutti i canali, dopo la ReLU</figcaption></figure>
+      </div>
+      <p id="somma" class="num" style="white-space:normal"></p>
+    </div>
+  </div>
+  <div class="griglia" style="margin-top:18px">
+    <figure><img id="gcGrande" alt="Grad-CAM ingrandita sulla nocciola con difetto"><figcaption>Ingrandita a 224 × 224 (bilineare) sulla nocciola con il difetto</figcaption></figure>
+    <figure><img id="gcSana" alt="Grad-CAM sulla nocciola sana"><figcaption id="gcSanaDida"></figcaption></figure>
+  </div>
+  <div class="col" style="margin-left:0" id="gcCodice"></div>
+</div></section>
+
+<section class="band" id="ig"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Integrated Gradients</h2>
+    <p>Integrated Gradients (2017) lavora sui pixel. Si sceglie un'immagine di riferimento x′ in cui l'informazione manca, si va in linea retta da x′ all'immagine vera x e si accumula il gradiente del logit lungo il percorso.</p>
+    <div class="formula">IG<sub>i</sub> = (x<sub>i</sub> − x′<sub>i</sub>) · ∫<sub>0</sub><sup>1</sup> ∂y / ∂x<sub>i</sub> ( x′ + α (x − x′) ) dα</div>
+    <p>Il percorso serve perché nell'immagine vera la rete è spesso satura: un pixel importante può avere gradiente quasi nullo. L'integrale si approssima con 256 valori di α, presi al centro di intervalli uguali. Ne segue la completezza: la somma delle attribuzioni di tutti i pixel è y(x) − y(x′).</p>
+    <p>Il riferimento è la stessa immagine sfocata con una gaussiana di σ = 10 pixel: toglie i dettagli fini, dove stanno graffi e crepe, e tiene la forma. Dall'attribuzione (tre canali, con segno) alla mappa si sommano i canali e si tiene la parte positiva.</p>
+  </div>
+  <div class="griglia">
+    <figure><img data-e="anomala" alt="Immagine x"><figcaption>x, l'immagine</figcaption></figure>
+    <figure><img data-ig="riferimento" alt="Riferimento sfocato"><figcaption>x′, sfocata con σ = 10</figcaption></figure>
+    <figure><img data-ig="differenza" alt="Differenza tra x e x primo"><figcaption>|x − x′|, sommato sui canali: un filtro passa-alto</figcaption></figure>
+  </div>
+  <h3>Lungo il percorso</h3>
+  <label class="cursore" for="passoIg">α = <b id="passoIgV"></b></label>
+  <input type="range" id="passoIg" min="0" value="2">
+  <div class="due">
+    <div class="griglia" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <figure><img id="igImm" alt="Immagine lungo il percorso"><figcaption>x′ + α (x − x′)</figcaption></figure>
+      <figure><img id="igGrad" alt="Gradiente in questo punto"><figcaption>|∂y / ∂x| qui (scala propria)</figcaption></figure>
+      <figure><img id="igCum" alt="Attribuzione accumulata"><figcaption>IG accumulato fino a qui, parte positiva</figcaption></figure>
+    </div>
+    <figure style="margin:0"><div class="fig" id="curva" role="img" aria-label="Il logit di C2 lungo il percorso"></div>
+      <figcaption>Il logit di C2 lungo il percorso, nei 256 punti in cui si calcola il gradiente</figcaption></figure>
+  </div>
+  <div class="cifre" id="completezza"></div>
+  <div class="griglia">
+    <figure><img data-ig="con_segno" alt="Attribuzione con segno"><figcaption>Attribuzione con segno (rosso a favore, blu contro)</figcaption></figure>
+    <figure><img data-ig="mappa" alt="Parte positiva"><figcaption>La mappa: la parte positiva</figcaption></figure>
+    <figure><img data-ig="sovrapposta" alt="Mappa sopra l'immagine"><figcaption>Sopra l'immagine, con il bordo del difetto</figcaption></figure>
+  </div>
+  <div class="col" style="margin-left:0" id="igCodice"></div>
+</div></section>
+
+<section class="band fondo" id="knn"><div class="col">
+  <h2 style="margin-top:0">Dalla mappa al kNN</h2>
+  <p>Il kNN di M2 "pool" non usa la mappa a 224 × 224: la riporta alla griglia 7 × 7 di layer4, con la media di ogni blocco di 32 × 32 pixel, e usa quei 49 valori come pesi per mediare le posizioni di layer4. Il vettore che va al kNN guarda di più le zone che la mappa illumina.</p>
+  <div class="formula">v = Σ<sub>i,j</sub> S<sub>7×7</sub>(i, j) · A<sub>4</sub>(:, i, j) / Σ<sub>i,j</sub> S<sub>7×7</sub>(i, j)</div>
+  <p>Per questo la risoluzione fine di IG si perde quasi tutta: ogni cella pesa un blocco di 32 × 32 pixel. Grad-CAM su layer3 nasce a 14 × 14 e arriva a 7 × 7 con meno perdite.</p>
+  <div class="griglia" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:420px">
+    <figure><canvas class="mappa" id="p7ig"></canvas><figcaption>Pesi 7 × 7 da IG</figcaption></figure>
+    <figure><canvas class="mappa" id="p7gc"></canvas><figcaption>Pesi 7 × 7 da Grad-CAM</figcaption></figure>
+  </div>
+  <div id="knnCodice"></div>
+</div></section>
+
+<section class="band" id="sanity"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">La mappa spiega davvero C2?</h2>
+    <p>Una mappa può sembrare sensata anche quando non dipende dal modello: un rilevatore di bordi illumina una crepa senza sapere nulla di C2. I sanity check del 2018 sono due controlli. Nel primo (MPRT) si distruggono i pesi a cascata dall'alto, prima la testa, poi layer3, layer2, layer1 e il blocco iniziale, e la mappa deve cambiare. Nel secondo si addestra la stessa testa con le etichette sana/alterata mescolate, e la mappa deve cambiare ancora.</p>
+    <p>Si misura la correlazione di Spearman tra la mappa vera e quella della rete distrutta: bassa vuol dire che la mappa dipende da ciò che C2 ha imparato. Si aggiungono l'eMPRT (2024), che chiede che l'entropia della mappa salga quando la rete è distrutta, senza dipendere da una misura di somiglianza (una critica del 2023), e la localizzazione: l'AUROC dei pixel della mappa contro la maschera vera.</p>
+    <p class="nota">Regola fissata prima di guardare i numeri: passa chi ha Spearman sotto 0,3 con la testa casuale, con la rete tutta casuale e con le etichette mescolate, e rapporto eMPRT sopra 1. Tra chi passa si sceglie la localizzazione più alta. Nove metodi, le 15 categorie, lo split di selezione.</p>
+    <div class="scelte" id="sceltaS" role="group" aria-label="Categoria"></div>
+  </div>
+  <div class="due sanita">
+    <figure style="margin:0"><img id="sImg" alt="Immagine anomala"><figcaption id="sDida"></figcaption></figure>
+    <div class="scroll"><div class="griglia-s" id="sGriglia"></div></div>
+  </div>
+  <p class="piccolo">Ogni tessera ha la scala sul proprio 99° percentile, per confrontare forme e non intensità. In grassetto i metodi che passano.</p>
+  <div class="scroll" style="margin-top:12px"><table id="sTab"></table></div>
+  <p id="sScelta" class="nota" style="margin-top:14px"></p>
+  <p>Gradiente, SmoothGrad² e VarGrad non passano: restano troppo simili quando la testa è casuale o le etichette sono mescolate. SmoothGrad passa, ma localizza bene anche con la testa casuale. Gradiente × input e le tre varianti di IG passano e localizzano poco, quasi quanto la loro versione con la testa casuale: ciò che illuminano viene soprattutto dall'immagine. Grad-CAM su layer3 passa e localizza il difetto molto meglio della sua versione casuale. Il rapporto eMPRT resta vicino a 1 per tutti: qui questo test distingue poco.</p>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Dati: <code>esporta_sito.py</code> e <code>sanity_salienza.py</code>, split di selezione.</span>
+  <span><a href="architetture.html">Le architetture</a> · <a href="morphing.html">Il morphing</a></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script>
+{
+  let E, SN, C, gc = 'c2';
+  const NOMI_GC = {c1: 'C1, categoria (layer4, 7 × 7)', c2: 'C2, sana o alterata (layer3, 14 × 14)'};
+
+  function bottoni(el, voci, attivo, scegli) {
+    el.replaceChildren(...Object.entries(voci).map(([k, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String(k === attivo));
+      b.addEventListener('click', () => { for (const x of el.children) x.setAttribute('aria-pressed', String(x === b)); scegli(k); });
+      return b;
+    }));
+  }
+
+  function attivazione(g, i) {
+    const n = g.lato * g.lato, q = g.att[i], v = new Float32Array(n);
+    for (let j = 0; j < n; j++) v[j] = q[j] / 255 * g.att_massimo;
+    return v;
+  }
+
+  function mostraGc() {
+    const g = E.gradcam[gc], n = g.lato * g.lato;
+    const intro = document.getElementById('gcIntro');
+    if (gc === 'c1') {
+      const ord = g.logit_tutti.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3);
+      intro.textContent = `C1 legge layer4: ${g.canali} canali su una griglia ${g.lato} × ${g.lato}. Sulla nocciola con il difetto predice "${g.nomi_classi[g.classe]}" con logit ${S.fmt(g.logit, 2)}; seguono ${ord.slice(1).map(([v, i]) => `"${g.nomi_classi[i]}" (${S.fmt(v, 2)})`).join(' e ')}. La mappa spiega il logit della classe predetta.`;
+    } else {
+      intro.textContent = `C2 legge layer3: ${g.canali} canali su una griglia ${g.lato} × ${g.lato}. Sulla nocciola con il difetto il suo logit "alterata" vale ${S.segno(g.logit, 3)}; sulla sana ${S.segno(g.sana.logit, 3)}.`;
+    }
+    const can = document.getElementById('canali');
+    can.replaceChildren();
+    for (let i = 0; i < 8; i++) {
+      const f = document.createElement('figure'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
+      c.className = 'mappa';
+      S.disegna(c, attivazione(g, i), g.lato);
+      cap.textContent = `canale ${g.ordine[i]}: w = ${S.segno(g.pesi[i], 3)}, contributo ${S.segno(g.contributi[i], 3)}`;
+      f.append(c, cap); can.append(f);
+    }
+    const r = document.getElementById('nCanali');
+    r.max = g.canali; r.value = Math.min(Number(r.value), g.canali);
+    S.disegna(document.getElementById('relu'), g.cam, g.lato);
+    document.getElementById('gcGrande').src = g.img_cam;
+    document.getElementById('gcSana').src = g.sana.img_cam;
+    document.getElementById('gcSanaDida').textContent = `La stessa mappa sulla nocciola sana (logit ${S.segno(g.sana.logit, 3)}); ogni mappa ha la scala sul proprio 99° percentile`;
+    parziale();
+  }
+
+  function parziale() {
+    const g = E.gradcam[gc], k = Number(document.getElementById('nCanali').value), n = g.lato * g.lato;
+    const somma = new Float32Array(n);
+    for (let i = 0; i < k; i++) {
+      const a = attivazione(g, i), w = g.pesi[i] / n;
+      for (let j = 0; j < n; j++) somma[j] += w * a[j];
+    }
+    S.disegna(document.getElementById('parziale'), somma, g.lato, {scala: 'divergente', simmetrica: true});
+    let c = 0; for (let i = 0; i < k; i++) c += g.contributi[i];
+    document.getElementById('nCanaliV').textContent = `${k} di ${g.canali}`;
+    document.getElementById('somma').textContent = `Somma dei primi ${k} contributi: ${S.segno(c, 4)}. Con tutti i canali: logit − bias = ${S.segno(g.logit, 4)} − (${S.segno(g.bias, 4)}) = ${S.segno(g.logit - g.bias, 4)}.`;
+  }
+
+  function curva() {
+    const box = document.getElementById('curva'), W = box.clientWidth, H = box.clientHeight;
+    const ig = E.ig, y = ig.logit_percorso, N = y.length, k = ig.mostrati[Number(document.getElementById('passoIg').value)].k;
+    const tutti = [...y, ig.logit_x, ig.logit_riferimento];
+    const lo = Math.min(...tutti), hi = Math.max(...tutti), pad = (hi - lo) * 0.1 || 0.1;
+    const X = a => 42 + a * (W - 56), Y = v => 12 + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (H - 40);
+    const punti = y.map((v, i) => `${X((i + 0.5) / N).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+    const ns = 'http://www.w3.org/2000/svg';
+    box.innerHTML = '';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const el = (tag, a, t) => { const e = document.createElementNS(ns, tag); for (const [q, v] of Object.entries(a)) e.setAttribute(q, v); if (t != null) e.textContent = t; s.append(e); return e; };
+    for (const v of [lo, hi]) { el('line', {x1: 42, x2: W - 14, y1: Y(v), y2: Y(v), stroke: 'var(--line)'}); el('text', {x: 38, y: Y(v) + 4, 'text-anchor': 'end'}, S.fmt(v, 2)); }
+    el('polyline', {points: punti, fill: 'none', stroke: 'var(--blu)', 'stroke-width': 2});
+    const a = (k + 0.5) / N;
+    el('line', {x1: X(a), x2: X(a), y1: 8, y2: H - 28, stroke: 'var(--rosso)', 'stroke-width': 1.5});
+    el('circle', {cx: X(a), cy: Y(y[k]), r: 5, fill: 'var(--rosso)'});
+    el('text', {x: 42, y: H - 8}, 'α = 0  (x′)');
+    el('text', {x: W - 14, y: H - 8, 'text-anchor': 'end'}, 'α = 1  (x)');
+    box.append(s);
+  }
+
+  function mostraIg() {
+    const i = Number(document.getElementById('passoIg').value), p = E.ig.mostrati[i];
+    document.getElementById('passoIgV').textContent = `${S.fmt(p.alfa, 3)} (passo ${p.k + 1} di ${E.ig.passi_totali})`;
+    document.getElementById('igImm').src = p.immagine;
+    document.getElementById('igGrad').src = p.gradiente;
+    document.getElementById('igCum').src = p.cumulata;
+    curva();
+  }
+
+  function sanity(cat) {
+    const c = SN.categorie[cat];
+    document.getElementById('sImg').src = c.img;
+    document.getElementById('sDida').textContent = `${cat}, difetto "${c.difetto}": la prima anomala della selezione`;
+    const g = document.getElementById('sGriglia');
+    const passa = Object.fromEntries(SN.tabella.map(r => [r.metodo, r.passa]));
+    const celle = [document.createElement('div')];
+    for (const s of SN.stati) { const d = document.createElement('div'); d.className = 'tit'; d.textContent = SN.nomi_stati[s]; celle.push(d); }
+    SN.metodi.forEach((m, r) => {
+      const d = document.createElement('div'); d.className = `met${passa[m] ? ' ok' : ''}`; d.textContent = SN.nomi_metodi[m]; celle.push(d);
+      SN.stati.forEach((s, q) => { const t = document.createElement('div'); t.className = 'tessera'; t.title = `${SN.nomi_metodi[m]}, ${SN.nomi_stati[s]}`; S.tessera(t, c.mosaico, r * SN.stati.length + q, SN.stati.length, SN.metodi.length); celle.push(t); });
+    });
+    g.replaceChildren(...celle);
+  }
+
+  function tabellaSanity() {
+    const t = document.getElementById('sTab');
+    const col = [['metodo', 'Metodo', null], ['rho_testa', 'ρ testa casuale', 3], ['rho_layer3', 'ρ + layer3', 3], ['rho_inizio', 'ρ rete casuale', 3],
+      ['rho_etichette', 'ρ etichette mescolate', 3], ['rapporto_empr', 'eMPRT', 3], ['auroc_pixel', 'Localizzazione', 3], ['auroc_pixel_testa', 'Loc. testa casuale', 3], ['passa', 'Passa', null]];
+    const th = document.createElement('thead'), tr = document.createElement('tr');
+    for (const [, n, c] of col) { const h = document.createElement('th'); h.textContent = n; if (c) h.className = 'n'; tr.append(h); }
+    th.append(tr);
+    const tb = document.createElement('tbody');
+    const scelto = SN.scelta.replace('SCELTA: ', '').trim();
+    for (const r of SN.tabella) {
+      const riga = document.createElement('tr'); if (r.metodo === scelto) riga.className = 'scelto';
+      for (const [k, , c] of col) {
+        const td = document.createElement('td');
+        td.textContent = k === 'metodo' ? SN.nomi_metodi[r[k]] : k === 'passa' ? (r[k] ? 'sì' : 'no') : (k.startsWith('rho') ? S.segno(r[k], c) : S.fmt(r[k], c));
+        if (c) td.className = 'n';
+        riga.append(td);
+      }
+      tb.append(riga);
+    }
+    t.replaceChildren(th, tb);
+    document.getElementById('sScelta').textContent = `Scelta della regola: ${SN.nomi_metodi[scelto]}. Medie sulle 15 categorie, split di selezione.`;
+  }
+
+  Promise.all([S.carica('esempio.json'), S.carica('sanity.json'), S.carica('codice.json')]).then(([e, sn, c]) => {
+    E = e; SN = sn; C = c;
+    const src = {anomala: E.img.anomala, anomala_bordo: E.img_bordo.anomala, gc_c2: E.confronto.c2_gradcam.anomala, ig: E.confronto.c2_ig.anomala};
+    for (const im of document.querySelectorAll('[data-e]')) im.src = src[im.dataset.e];
+    for (const im of document.querySelectorAll('[data-ig]')) im.src = E.ig.img[im.dataset.ig];
+    document.getElementById('didaImg').textContent = `Nocciola, difetto "${E.difetti[0]}"; in ciano il bordo del difetto vero`;
+    bottoni(document.getElementById('sceltaGc'), NOMI_GC, gc, k => { gc = k; mostraGc(); });
+    document.getElementById('nCanali').addEventListener('input', parziale);
+    mostraGc();
+    S.codice(document.getElementById('gcCodice'), C, ['gradcam']);
+    const pi = document.getElementById('passoIg');
+    pi.max = E.ig.mostrati.length - 1;
+    pi.addEventListener('input', mostraIg);
+    mostraIg();
+    const ig = E.ig, diff = ig.logit_x - ig.logit_riferimento;
+    const cifre = [[S.segno(ig.logit_x, 4), 'y(x), il logit sull\'immagine'], [S.segno(ig.logit_riferimento, 4), 'y(x′), il logit sul riferimento'],
+      [S.segno(diff, 4), 'y(x) − y(x′)'], [S.segno(ig.somma_attribuzioni, 4), 'la somma delle attribuzioni IG']];
+    document.getElementById('completezza').replaceChildren(...cifre.map(([v, t]) => {
+      const d = document.createElement('div'); d.className = 'cifra'; const b = document.createElement('b'); b.textContent = v; const s = document.createElement('span'); s.textContent = t; d.append(b, s); return d;
+    }));
+    const nota = document.createElement('p');
+    nota.className = 'nota';
+    nota.textContent = `La somma delle attribuzioni ritrova y(x) − y(x′) a meno di ${S.fmt(Math.abs(ig.somma_attribuzioni - diff) / Math.abs(diff) * 100, 1)}%, l'errore dell'approssimazione con 256 passi.`
+      + (diff < 0 ? ' Qui y(x′) è più alto di y(x): per C2 la nocciola sfocata sembra più alterata di quella vera, e la somma delle attribuzioni è negativa. La mappa tiene solo la parte positiva, cioè i pixel che, rispetto alla versione sfocata, spingono comunque verso "alterata".' : '');
+    document.getElementById('completezza').after(nota);
+    S.codice(document.getElementById('igCodice'), C, ['sfoca', 'attribuzioni']);
+    S.disegna(document.getElementById('p7ig'), E.pesi7.c2_ig, 7, {vmax: 1});
+    S.disegna(document.getElementById('p7gc'), E.pesi7.c2_gradcam, 7, {vmax: 1});
+    S.codice(document.getElementById('knnCodice'), C, ['mappe_7x7', 'media_pesata']);
+    const nomi = Object.fromEntries(Object.keys(SN.categorie).map(k => [k, k]));
+    bottoni(document.getElementById('sceltaS'), nomi, 'hazelnut', sanity);
+    sanity('hazelnut');
+    tabellaSanity();
+    const osserva = new ResizeObserver(curva);
+    osserva.observe(document.getElementById('curva'));
+  }).catch(e => S.errore(document.querySelector('header .lead'), e));
+}
+</script>
+</body>
+</html>

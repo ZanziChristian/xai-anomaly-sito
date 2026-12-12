@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risultati · Salienza e kNN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.fig svg{display:block;width:100%;height:auto;overflow:visible}
+.fig svg text{font:12.5px var(--sans);fill:var(--muted)}
+.fig svg text.et{fill:var(--ink)}
+td.max{font-weight:600}
+.verdetto{display:inline-block;font-size:13px;border-radius:999px;padding:1px 9px;border:1px solid var(--line);white-space:nowrap}
+.verdetto.si{border-color:var(--blu);color:var(--blu)}
+.casi{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+.caso{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.caso h3{margin:0 0 8px;font-size:19px}
+.tre{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tre figure{margin:0}
+.etichetta{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html" aria-current="page">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="col">
+  <h1>I risultati del 9 dicembre</h1>
+  <p class="lead" id="lead">Carico i dati…</p>
+  <div class="cifre" id="cifre"></div>
+  <p class="piccolo">AUROC media sulle 15 categorie, split di selezione (il 20% del test). Lo split di valutazione non è stato letto.</p>
+</div></header>
+
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Tutte le colonne a confronto</h2>
+    <p>Ogni riga è la differenza di AUROC da M1, con l'intervallo al 95% delle repliche bootstrap. Una variante supera M1 se il suo intervallo sta tutto a destra dello zero. L'ultima riga confronta M2 pool con conf: è quella che decide se la mappa conta.</p>
+  </div>
+  <figure class="fig" style="max-width:980px">
+    <div id="colonne" role="img" aria-label="Differenza di AUROC da M1 per ogni colonna, con intervallo al 95%"></div>
+    <div class="legenda"><span><i style="background:var(--blu)"></i>M2, la mappa di C2</span><span><i style="background:var(--bg);border:2px solid var(--ink)"></i>senza mappa: c2, conf</span><span><i style="background:var(--grigio)"></i>controlli: mappa di un'altra immagine (perm) o di una testa casuale (cas)</span></div>
+  </figure>
+  <div class="col" style="margin-left:0"><p id="colonneTesto"></p></div>
+</div></section>
+
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Per categoria</h2>
+    <p>Il numero più alto di ogni riga, tra M1, c2, conf, siamese e pool, è in grassetto. Le categorie sono piccole: la selezione ha da 8 a 33 immagini per categoria, quindi una sola immagine sposta l'AUROC di parecchio.</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabCat"></table></div>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">Quattro versioni di C2</h2>
+  <p>I difetti finti di C2 imitano i tipi di difetto di MVTec, classe per classe. M1 non ha questa informazione. Per vedere quanto pesa, C2 è stato addestrato in quattro modi, con la stessa zona e la stessa catena:</p>
+  <ul>
+    <li><b>classe</b>: le 73 ricette, ognuna nella sua classe. È la versione scelta.</li>
+    <li><b>generici</b>: tre famiglie di difetto uguali per tutte le classi (deformazione, graffio, macchia), quelle del <a href="morphing.html">morphing</a>.</li>
+    <li><b>senza_A, senza_B</b>: metà dei tipi di ogni classe tenuti fuori, a turno. Lo spazzolino ha un solo tipo e qui non conta: le medie sono su 14 categorie, e M1 vale <span class="num" id="m1_14"></span>.</li>
+  </ul>
+  <div class="scroll"><table class="stack" id="tabVar"></table></div>
+  <p class="piccolo" id="varTesto" style="margin-top:10px"></p>
+</div></section>
+
+<section class="band"><div class="col">
+  <h2 style="margin-top:0">Tipi imitati e tipi mai visti</h2>
+  <p>Il secondo controllo guarda il logit di C2, tipo per tipo, sui 68 tipi di difetto vero della selezione. Per ogni tipo si confronta la versione di C2 che lo ha imitato con quella che lo ha tenuto fuori.</p>
+  <div class="cifre" id="cifreTipi"></div>
+  <p id="tipiTesto"></p>
+  <details class="codice"><summary>I tipi in cui la versione che non li ha visti perde almeno 0,05</summary>
+    <div class="scroll" style="padding:0 12px 12px"><table id="tabTipi"></table></div></details>
+</div></section>
+
+<section class="band fondo" id="casi"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Dove M2 trova il difetto e dove sbaglia</h2>
+    <p>Per ogni categoria la soglia sul punteggio di M2 pool è quella di Youden, scelta sulla selezione stessa: serve solo a dire che cosa M2 chiamerebbe anomalo. I casi sono, in ordine di file, la prima anomala trovata, la prima mancata e il primo falso allarme (dove ci sono). Per ogni caso: l'immagine con il bordo del difetto vero in ciano, la Grad-CAM di C2 e la mappa IG di C1.</p>
+  </div>
+  <div class="scelte" id="sceltaCat" role="group" aria-label="Categoria"></div>
+  <div class="casi" id="casiGriglia"></div>
+  <div class="col" style="margin-left:0;margin-top:20px">
+    <h3>Che cosa si vede</h3>
+    <ul>
+      <li>C2 si accende su molti difetti veri: il filo piegato del cavo, la crepa della capsula e della nocciola, il colore del legno e del cuoio, la crepa della piastrella, il dado piegato.</li>
+      <li>In quasi tutte le mappe di C2, sane comprese, c'è un anello acceso lungo il bordo dell'immagine. I falsi allarmi (griglia, piastrella, transistor) sono soprattutto quell'anello.</li>
+      <li>Diversi difetti mancati stanno vicino al bordo, dove si confondono con l'anello: il colore del dado e della pillola, la vite, la cerniera. Altri sono piccoli o sottili: il cavo forato, la stampa della capsula, la griglia rotta, lo spazzolino.</li>
+      <li>Il centro della mappa di C2 è quasi sempre scuro: la contaminazione al centro della bottiglia sfugge.</li>
+    </ul>
+    <p class="nota">Una possibile causa dell'anello è il modo in cui le convoluzioni trattano il bordo dell'immagine. Non è verificata. La prova qui sotto toglie l'anello dalla mappa e misura che cosa cambia nel kNN.</p>
+  </div>
+</div></section>
+
+<section class="band" id="prove"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Senza l'anello, e con IG al posto di Grad-CAM</h2>
+    <p>La stessa C2, cinque mappe diverse nello stesso kNN. Grad-CAM com'è. Grad-CAM con la cornice di 32 pixel azzerata, cioè le due celle esterne di layer3. Grad-CAM meno la mappa media delle sane di training, tenendo solo la parte positiva: l'anello, acceso in tutte le sane, sparisce, mentre un difetto sul bordo resta. Integrated Gradients di C2, e IG meno la media delle sane. La regola è la stessa.</p>
+  </div>
+  <div id="prova"><p class="carico">Carico…</p></div>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Numeri da <code>risultati/c2_classe</code> e <code>risultati/varianti_mappa_c2</code>, letti da <code>costruisci_c2.py</code>.</span>
+  <span><a href="metodo.html">Come funziona</a> · <a href="architetture.html">Le versioni precedenti</a></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script>
+{
+  const NOMI = {bottle: 'bottiglia', cable: 'cavo', capsule: 'capsula', carpet: 'tappeto', grid: 'griglia', hazelnut: 'nocciola', leather: 'cuoio', metal_nut: 'dado', pill: 'pillola', screw: 'vite', tile: 'piastrella', toothbrush: 'spazzolino', transistor: 'transistor', wood: 'legno', zipper: 'cerniera'};
+  const CASI = {trovata: ['Anomala trovata', 'var(--blu)'], mancata: ['Anomala mancata', 'var(--rosso)'], 'falso allarme': ['Falso allarme', 'var(--rosso)']};
+  const MAPPE = {gradcam: 'Grad-CAM', gradcam_senza_bordo: 'Grad-CAM, cornice azzerata', gradcam_meno_sane: 'Grad-CAM meno le sane', ig: 'IG', ig_meno_sane: 'IG meno le sane'};
+  let R, st = {cat: 'grid'};
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+
+  function svg(tag, attr, testo) {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
+    if (testo != null) e.textContent = testo;
+    return e;
+  }
+  function cella(tr, testo, cl, etichetta) {
+    const td = document.createElement('td'); td.textContent = testo; if (cl) td.className = cl; if (etichetta) td.dataset.l = etichetta; tr.append(td); return td;
+  }
+  function testata(tab, colonne) {
+    const th = document.createElement('thead'), tr = document.createElement('tr');
+    for (const [t, n] of colonne) { const c = document.createElement('th'); c.textContent = t; if (n) c.className = 'n'; tr.append(c); }
+    th.append(tr); tab.replaceChildren(th); const tb = document.createElement('tbody'); tab.append(tb); return tb;
+  }
+
+  function cifre() {
+    const v = R.varianti.classe;
+    const voci = [[v.m1.auroc, 'M1, solo l\'immagine'], [v.c2.auroc, 'c2, il logit di C2 da solo'], [v.conf.auroc, 'conf, M1 più il logit'], [v.pool.auroc, 'M2 pool, con la mappa di C2']];
+    document.getElementById('cifre').replaceChildren(...voci.map(([x, t]) => {
+      const d = document.createElement('div'); d.className = 'cifra'; const b = document.createElement('b'); b.textContent = S.fmt(x, 3); const s = document.createElement('span'); s.textContent = t; d.append(b, s); return d;
+    }));
+    const pc = v.pool_vs_conf;
+    document.getElementById('lead').textContent =
+      `Con i difetti finti della classe, M2 pool supera M1 di ${S.segno(v.pool.auroc - v.m1.auroc, 3)}, con l'intervallo ${S.intervallo(v.pool.basso, v.pool.alto, 3)} tutto sopra zero. ` +
+      `Ma contro conf l'intervallo è ${S.intervallo(pc.basso, pc.alto, 3)}: contiene lo zero. Per la regola fissata prima dei risultati la mappa ${pc.aiuta ? 'aiuta' : 'non aiuta ancora'}: non si separa dalla decisione di C2. La mappa di un'altra immagine o di una testa casuale fa molto peggio, quindi conta la mappa di quell'immagine e di quel C2.`;
+  }
+
+  // ------------------------------------------------------------ grafico delle colonne
+  function colonne() {
+    const v = R.varianti.classe, m1 = v.m1.auroc, box = document.getElementById('colonne');
+    const righe = [['pool', 'M2 pool', 'm2'], ['siamese', 'M2 siamese', 'm2'], ['conf', 'conf', 'senza'], ['c2', 'c2', 'senza'],
+                   ['pool_perm', 'pool_perm', 'ctrl'], ['pool_cas', 'pool_cas', 'ctrl'], ['siamese_perm', 'siamese_perm', 'ctrl'], ['siamese_cas', 'siamese_cas', 'ctrl']];
+    const W = box.clientWidth || 900, stretto = W < 560, sx0 = stretto ? 104 : 150, sx1 = W - 16, passo = 30, top = 22;
+    const H = top + passo * (righe.length + 1.4) + 28;
+    const valori = righe.map(([k]) => v[k]), pc = v.pool_vs_conf;
+    const lo = Math.min(...valori.map(x => x.basso), pc.basso) - 0.01, hi = Math.max(...valori.map(x => x.alto), pc.alto) + 0.01;
+    const x = t => sx0 + (t - lo) / (hi - lo) * (sx1 - sx0);
+    const s = svg('svg', {viewBox: `0 0 ${W} ${H}`});
+    const pt = stretto ? 0.1 : 0.05;
+    for (let t = Math.ceil(lo / pt) * pt; t <= hi + 1e-9; t += pt) {
+      s.append(svg('line', {x1: x(t), x2: x(t), y1: top - 8, y2: H - 28, stroke: Math.abs(t) < 1e-9 ? 'var(--ink)' : 'var(--line)', 'stroke-width': Math.abs(t) < 1e-9 ? 1.5 : 1}));
+      s.append(svg('text', {x: x(t), y: H - 10, 'text-anchor': 'middle'}, Math.abs(t) < 1e-9 ? '0' : S.segno(t, 2)));
+    }
+    s.append(svg('text', {x: x(0) + 5, y: top - 10, class: 'et'}, 'M1'));
+    const punto = (y, d, b, a, tipo, testo) => {
+      const col = tipo === 'm2' ? 'var(--blu)' : tipo === 'ctrl' ? 'var(--grigio)' : 'var(--ink)';
+      const g = svg('g', {tabindex: 0});
+      g.append(svg('title', {}, testo));
+      g.append(svg('line', {x1: x(b), x2: x(a), y1: y, y2: y, stroke: col, 'stroke-width': 2, 'stroke-linecap': 'round'}));
+      g.append(svg('circle', {cx: x(d), cy: y, r: 6, fill: tipo === 'senza' ? 'var(--bg)' : col, stroke: tipo === 'senza' ? col : 'var(--bg)', 'stroke-width': 2}));
+      s.append(g);
+    };
+    righe.forEach(([k, nome, tipo], i) => {
+      const y = top + passo * (i + 0.5), r = v[k];
+      s.append(svg('text', {x: 0, y: y + 4, class: 'et'}, nome));
+      punto(y, r.auroc - m1, r.basso, r.alto, tipo, `${nome}: AUROC ${S.fmt(r.auroc, 3)}, differenza da M1 ${S.segno(r.auroc - m1, 3)}, intervallo ${S.intervallo(r.basso, r.alto, 3)}`);
+    });
+    const y = top + passo * (righe.length + 0.9);
+    s.append(svg('line', {x1: 0, x2: sx1, y1: y - passo * 0.55, y2: y - passo * 0.55, stroke: 'var(--line)'}));
+    s.append(svg('text', {x: 0, y: y + 4, class: 'et'}, stretto ? 'pool − conf' : 'M2 pool − conf'));
+    punto(y, (pc.basso + pc.alto) / 2, pc.basso, pc.alto, 'm2', `M2 pool meno conf: intervallo ${S.intervallo(pc.basso, pc.alto, 3)}`);
+    s.lastChild.querySelector('circle').setAttribute('r', 0);
+    s.append(svg('text', {x: x(0) - 5, y: y - 9, class: 'et', 'text-anchor': 'end'}, 'qui lo zero è conf'));
+    box.replaceChildren(s);
+    document.getElementById('colonneTesto').textContent =
+      `L'ultima riga mostra solo l'intervallo, ${S.intervallo(pc.basso, pc.alto, 3)}: pool fa in media ${S.segno(v.pool.auroc - v.conf.auroc, 3)} più di conf, ma lo zero è dentro. ` +
+      `Siamese non si separa da M1 (${S.intervallo(v.siamese.basso, v.siamese.alto, 3)}), e la sua versione con la testa casuale fa uguale: il modo siamese non usa ciò che C2 ha imparato. ` +
+      `Pool invece crolla con la mappa di un'altra immagine (${S.fmt(v.pool_perm.auroc, 3)}) e con quella di una testa casuale (${S.fmt(v.pool_cas.auroc, 3)}).`;
+  }
+
+  function tabCategorie() {
+    const tb = testata(document.getElementById('tabCat'), [['Categoria'], ['Acc. C2', 1], ['M1', 1], ['c2', 1], ['conf', 1], ['siamese', 1], ['pool', 1], ['pool_perm', 1], ['pool_cas', 1]]);
+    for (const r of R.per_categoria) {
+      const tr = document.createElement('tr');
+      cella(tr, cap(NOMI[r.categoria]));
+      cella(tr, S.fmt(r.accuratezza_c2, 2), 'n', 'Acc. C2');
+      const max = Math.max(r.m1, r.c2, r.conf, r.siamese, r.pool);
+      for (const k of ['m1', 'c2', 'conf', 'siamese', 'pool']) cella(tr, S.fmt(r[k], 3), `n${r[k] === max ? ' max' : ''}`, k === 'm1' ? 'M1' : k);
+      for (const k of ['pool_perm', 'pool_cas']) cella(tr, S.fmt(r[k], 3), 'n', k);
+      tb.append(tr);
+    }
+    const v = R.varianti.classe, tr = document.createElement('tr'); tr.className = 'scelto';
+    cella(tr, 'Media'); cella(tr, S.fmt(v.accuratezza_c2, 2), 'n', 'Acc. C2');
+    for (const k of ['m1', 'c2', 'conf', 'siamese', 'pool', 'pool_perm', 'pool_cas']) cella(tr, S.fmt(v[k].auroc, 3), 'n', k === 'm1' ? 'M1' : k);
+    tb.append(tr);
+  }
+
+  function tabVarianti() {
+    document.getElementById('m1_14').textContent = S.fmt(R.varianti.senza_A.m1.auroc, 3);
+    const tb = testata(document.getElementById('tabVar'), [['Versione'], ['Acc. C2', 1], ['c2', 1], ['conf', 1], ['pool', 1], ['pool − conf', 1], ['Regola']]);
+    for (const [k, v] of Object.entries(R.varianti)) {
+      const tr = document.createElement('tr'); if (k === 'classe') tr.className = 'scelto';
+      cella(tr, k); cella(tr, S.fmt(v.accuratezza_c2, 3), 'n', 'Acc. C2');
+      for (const c of ['c2', 'conf', 'pool']) cella(tr, S.fmt(v[c].auroc, 3), 'n', c);
+      cella(tr, S.intervallo(v.pool_vs_conf.basso, v.pool_vs_conf.alto, 3), 'n', 'pool − conf');
+      const td = cella(tr, '', '', 'Regola'), b = document.createElement('span');
+      b.className = `verdetto${v.pool_vs_conf.aiuta ? ' si' : ''}`; b.textContent = v.pool_vs_conf.aiuta ? 'aiuta' : 'non aiuta'; td.append(b);
+      tb.append(tr);
+    }
+    const c = R.varianti.classe, g = R.varianti.generici;
+    document.getElementById('varTesto').textContent =
+      `Con i difetti generici C2 perde molto come classificatore (c2 da ${S.fmt(c.c2.auroc, 3)} a ${S.fmt(g.c2.auroc, 3)}), ma M2 pool perde poco (da ${S.fmt(c.pool.auroc, 3)} a ${S.fmt(g.pool.auroc, 3)}): la mappa resta utile anche quando i difetti finti non imitano quelli veri. ` +
+      `Tenendo fuori metà dei tipi, pool resta intorno a ${S.fmt(R.varianti.senza_A.pool.auroc, 2)}. In senza_B l'intervallo contro conf esce sopra lo zero, ma la regola è stata fissata sulla versione classe: è un indizio, non un risultato.`;
+  }
+
+  function tipi() {
+    const m = R.medie_tipi;
+    const voci = [[m.imitato, 'tipi imitati, nella versione che li ha visti'], [m.mai_imitato, 'gli stessi tipi, nella versione che non li ha visti'], [m.classe, 'tutti i tipi, versione classe'], [m.generici, 'tutti i tipi, difetti generici']];
+    document.getElementById('cifreTipi').replaceChildren(...voci.map(([x, t]) => {
+      const d = document.createElement('div'); d.className = 'cifra'; const b = document.createElement('b'); b.textContent = S.fmt(x, 3); const s = document.createElement('span'); s.textContent = t; d.append(b, s); return d;
+    }));
+    const giu = R.tipi.filter(t => t.imitato - t.mai_imitato >= 0.05).sort((a, b) => (b.imitato - b.mai_imitato) - (a.imitato - a.mai_imitato));
+    document.getElementById('tipiTesto').textContent =
+      `Imitare un tipo aiuta C2 a riconoscerlo: in media ${S.segno(m.imitato - m.mai_imitato, 3)} di AUROC del logit. In ${giu.length} tipi su ${R.tipi.length} la versione che non li ha visti perde almeno 0,05. ` +
+      `La perdita più grande è nella pillola: il tipo "pill_type" passa da 1,0 a 0,4 e "color" da 0,6 a 0,1. Il guadagno quindi viene in parte dall'aver imitato i tipi di MVTec, che M1 non conosce. Per questo la versione generici è il confronto più pulito.`;
+    const tb = testata(document.getElementById('tabTipi'), [['Categoria'], ['Tipo'], ['Immagini', 1], ['Imitato', 1], ['Mai imitato', 1]]);
+    for (const t of giu) {
+      const tr = document.createElement('tr');
+      cella(tr, cap(NOMI[t.categoria])); cella(tr, t.tipo); cella(tr, String(t.n), 'n'); cella(tr, S.fmt(t.imitato, 2), 'n'); cella(tr, S.fmt(t.mai_imitato, 2), 'n');
+      tb.append(tr);
+    }
+  }
+
+  // ------------------------------------------------------------ casi
+  function casi() {
+    const c = R.casi.categorie[st.cat], n = c.voci.length;
+    document.getElementById('casiGriglia').replaceChildren(...c.voci.map((v, i) => {
+      const box = document.createElement('div'); box.className = 'caso';
+      const [titolo, col] = CASI[v.caso] || [v.caso, 'var(--ink)'];
+      const e = document.createElement('p'); e.className = 'etichetta'; e.style.color = col; e.style.margin = '0 0 2px'; e.textContent = titolo;
+      const h = document.createElement('h3'); h.textContent = v.file;
+      const tre = document.createElement('div'); tre.className = 'tre';
+      ['Immagine', 'Grad-CAM di C2', 'IG di C1'].forEach((t, j) => {
+        const f = document.createElement('figure'), d = document.createElement('div'), fc = document.createElement('figcaption');
+        d.className = 'tessera'; d.setAttribute('role', 'img'); d.setAttribute('aria-label', `${t}, ${v.file}`);
+        S.tessera(d, c.mosaico, i * 3 + j, 3, n); fc.textContent = t; f.append(d, fc); tre.append(f);
+      });
+      const p = document.createElement('p'); p.className = 'piccolo'; p.style.margin = '8px 0 0';
+      p.textContent = `Punteggio di M2 ${S.fmt(v.punteggio, 2)}, soglia ${S.fmt(c.soglia, 2)}. Logit di C2 ${S.segno(v.logit, 2)}. M1 ${v.m1_giusto ? 'la classifica giusta' : 'sbaglia'} con la sua soglia.`;
+      box.append(e, h, tre, p); return box;
+    }));
+  }
+
+  // ------------------------------------------------------------ prova sulle mappe
+  function prova() {
+    const el = document.getElementById('prova');
+    if (!R.mappe_c2) {
+      const p = document.createElement('p'); p.className = 'nota';
+      p.textContent = 'La prova è in corso sul server: i numeri compariranno qui appena finisce.';
+      el.replaceChildren(p); return;
+    }
+    const tab = document.createElement('table'); tab.className = 'stack';
+    const tb = testata(tab, [['Mappa di C2'], ['siamese', 1], ['pool', 1], ['pool_perm', 1], ['pool_cas', 1], ['siamese − M1', 1], ['pool − M1', 1], ['pool − conf', 1], ['Regola']]);
+    for (const [k, v] of Object.entries(R.mappe_c2)) {
+      const tr = document.createElement('tr'); if (k === 'gradcam') tr.className = 'scelto';
+      cella(tr, MAPPE[k] || k);
+      for (const c of ['siamese', 'pool', 'pool_perm', 'pool_cas']) cella(tr, S.fmt(v[c].auroc, 3), 'n', c);
+      cella(tr, S.intervallo(v.siamese.basso, v.siamese.alto, 3), 'n', 'siamese − M1');
+      cella(tr, S.intervallo(v.pool.basso, v.pool.alto, 3), 'n', 'pool − M1');
+      cella(tr, S.intervallo(v.pool_vs_conf.basso, v.pool_vs_conf.alto, 3), 'n', 'pool − conf');
+      const td = cella(tr, '', '', 'Regola'), b = document.createElement('span');
+      const aiuta = v.pool_vs_conf.aiuta || v.siamese_vs_conf.aiuta;
+      b.className = `verdetto${aiuta ? ' si' : ''}`; b.textContent = aiuta ? 'aiuta' : 'non aiuta'; td.append(b);
+      tb.append(tr);
+    }
+    const g = Object.values(R.mappe_c2)[0];
+    const p = document.createElement('p'); p.className = 'piccolo'; p.style.marginTop = '10px';
+    p.textContent = `M1 ${S.fmt(g.m1.auroc, 3)}, conf ${S.fmt(g.conf.auroc, 3)} (non dipendono dalla mappa). Cinque mappe provate sulla stessa selezione: un intervallo appena sopra lo zero va letto con prudenza.`;
+    const sc = document.createElement('div'); sc.className = 'scroll'; sc.append(tab);
+    el.replaceChildren(sc, p);
+    const M = R.mappe_c2, g0 = M.gradcam, sb = M.gradcam_senza_bordo, ms = M.gradcam_meno_sane, ig = M.ig;
+    const ul = document.createElement('ul');
+    for (const t of [
+      `Nessuna mappa aiuta secondo la regola: nessun intervallo contro conf sta tutto sopra zero.`,
+      `Togliere l'anello azzerando la cornice non aiuta pool (${S.fmt(sb.pool.auroc, 3)} contro ${S.fmt(g0.pool.auroc, 3)}). Aiuta molto siamese: da ${S.fmt(g0.siamese.auroc, 3)} a ${S.fmt(sb.siamese.auroc, 3)}, e ora supera M1 con l'intervallo ${S.intervallo(sb.siamese.basso, sb.siamese.alto, 3)}. Nel modo siamese la mappa passa nella rete come un'immagine, e l'anello, uguale in tutte, la confondeva. Ma contro conf siamese resta a ${S.intervallo(sb.siamese_vs_conf.basso, sb.siamese_vs_conf.alto, 3)}.`,
+      `Sottrarre la mappa media delle sane dà il pool più alto (${S.fmt(ms.pool.auroc, 3)}) e l'intervallo contro conf più vicino a uscire sopra zero (${S.intervallo(ms.pool_vs_conf.basso, ms.pool_vs_conf.alto, 3)}). Lo zero però è ancora dentro, e da una categoria all'altra cambia molto: la griglia migliora, la capsula crolla.`,
+      `IG fa peggio di Grad-CAM (pool ${S.fmt(ig.pool.auroc, 3)}), e con una testa casuale fa quasi uguale (${S.fmt(ig.pool_cas.auroc, 3)}): la mappa IG porta poco di ciò che C2 ha imparato, come già con C1. Grad-CAM su layer3 resta la mappa di C2.`]) {
+      const li = document.createElement('li'); li.textContent = t; ul.append(li);
+    }
+    el.append(ul);
+  }
+
+  function bottoni(el, voci, cambia) {
+    el.replaceChildren(...Object.entries(voci).map(([k, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String(st.cat === k));
+      b.addEventListener('click', () => { for (const x of el.children) x.setAttribute('aria-pressed', String(x.dataset.k === k)); cambia(k); });
+      return b;
+    }));
+  }
+
+  S.carica('c2_risultati.json').then(r => {
+    R = r;
+    cifre(); colonne(); tabCategorie(); tabVarianti(); tipi(); prova();
+    bottoni(document.getElementById('sceltaCat'), Object.fromEntries(Object.entries(NOMI).map(([k, v]) => [k, cap(v)])), c => { st.cat = c; casi(); });
+    casi();
+    new ResizeObserver(colonne).observe(document.getElementById('colonne'));
+  }).catch(e => S.errore(document.getElementById('lead'), e));
+}
+</script>
+</body>
+</html>

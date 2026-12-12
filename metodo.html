@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Come funziona · Salienza e kNN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.num-passo{font-family:var(--serif);font-size:15px;color:var(--blu);letter-spacing:.04em;text-transform:uppercase;margin:0 0 4px}
+.sei{display:grid;gap:10px;grid-template-columns:repeat(6,minmax(0,1fr))}
+.sei figure,.quattro figure{margin:0}
+.quattro{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:860px){.sei{grid-template-columns:repeat(3,minmax(0,1fr))}.quattro{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.formula{font-family:var(--serif);font-size:19px;text-align:center;margin:1em 0;padding:10px;background:var(--panel);border-radius:6px;overflow-x:auto}
+.fondo .formula{background:var(--bg)}
+.fig svg{display:block;width:100%;height:auto;overflow:visible}
+.fig svg text{font:12.5px var(--sans);fill:var(--muted)}
+.fig svg text.et{fill:var(--ink)}
+.barra-cat{position:sticky;top:57px;z-index:5;background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(6px);padding:6px 0}
+@media(max-width:600px){.barra-cat{position:static}}
+.coppie{display:grid;gap:6px;grid-template-columns:repeat(8,minmax(0,1fr))}
+@media(max-width:700px){.coppie{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.ricette{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+.ricette li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg)}
+.vicino{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:center;margin:4px 0 14px}
+.vicino .tessera{width:72px}
+.punta{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 8px;border-radius:5px;z-index:20;max-width:260px;display:none}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html" aria-current="page">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="col">
+  <h1>Come funziona, passo per passo</h1>
+  <p class="lead">La versione del 9 dicembre. Due classificatori leggono la stessa rete congelata. C1 trova l'oggetto, C2 impara a riconoscere una sana alterata, e la mappa di C2 dice al kNN dove guardare. Ogni immagine di questa pagina viene dai modelli veri, sulle sane di training e sullo split di selezione.</p>
+  <div class="lane" style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0"><b style="font-family:var(--serif);font-weight:500">Addestramento</b>, solo sane di training
+    <div class="flusso"><span class="blocco">Sana</span><span class="freccia">→</span><span class="blocco c">C1 → mappa IG</span><span class="freccia">→</span><span class="blocco">zona dell'oggetto</span><span class="freccia">→</span><span class="blocco">difetto finto della classe</span><span class="freccia">→</span><span class="blocco c">C2: sana o alterata?</span></div></div>
+  <div class="lane" style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:12px 0"><b style="font-family:var(--serif);font-weight:500">Uso</b>, su un'immagine nuova
+    <div class="flusso"><span class="blocco">Immagine</span><span class="freccia">→</span><span class="blocco c">C2</span><span class="freccia">→</span><span class="blocco s">Grad-CAM su layer3</span><span class="freccia">→</span><span class="blocco s">pesi 7 × 7</span><span class="freccia">→</span><span class="blocco">media pesata di layer4</span><span class="freccia">→</span><span class="blocco">kNN sulle sane</span></div></div>
+</div></header>
+
+<section class="band fondo"><div class="col">
+  <p class="num-passo">Passo 1</p>
+  <h2 style="margin-top:0">Una rete sola, congelata</h2>
+  <p>ResNet18 pre-addestrata su ImageNet; nessuno la riaddestra. Per ogni immagine dà quattro blocchi di attivazioni. Qui servono layer3 (14 × 14 posizioni, 256 canali) e layer4 (7 × 7 posizioni, 512 canali). C1 e C2 sono due teste lineari sopra la rete: il kNN usa la stessa rete, quindi M1 e M2 vedono le stesse attivazioni, e la mappa spiega proprio la rete del kNN.</p>
+</div></section>
+
+<section class="band" id="c2"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <p class="num-passo">Passi 2–4</p>
+    <h2 style="margin-top:0">Dalla sana al dataset di C2</h2>
+    <p><b>C1 trova l'oggetto.</b> C1 è una testa lineare 512 → 15 sulla media di layer4: riconosce la categoria (accuratezza 1,0). La sua mappa Integrated Gradients si accende sull'oggetto e lascia spento lo sfondo. Da lì si ricava la zona dell'oggetto, dove mettere il difetto. Sulle texture la zona è tutta l'immagine. <a href="morphing.html">Come si ricava la zona</a>.</p>
+    <p><b>Il difetto finto della classe.</b> Ogni sana di training dà 4 copie. Ogni copia riceve nella zona un difetto scelto a caso tra le ricette della sua classe: 73 ricette in tutto, scritte guardando i tipi di difetto di MVTec. <a href="difetti.html">Le ricette accanto ai difetti veri</a>.</p>
+    <p><b>C2 impara "sana o alterata".</b> Una testa lineare 256 → 1 sulla media di layer3, con l'entropia incrociata binaria. Le copie sono 4 volte le sane: un peso le fa contare quanto le sane. Ci sono 5 teste a fold, ognuna addestrata senza un quinto delle sane e delle loro copie: le mappe e i logit delle sane di training vengono dalla testa che non le ha viste.</p>
+  </div>
+  <div class="barra-cat"><div class="scelte" id="sceltaCat" role="group" aria-label="Categoria" style="margin:0"></div></div>
+  <div class="sei" id="sei"></div>
+  <p id="seiTesto" class="piccolo" style="margin-top:10px"></p>
+  <ul class="ricette" id="ricette" aria-label="Ricette di difetto della classe"></ul>
+</div></section>
+
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Che cosa ha imparato C2 sulle nocciole</h2>
+    <p id="addTesto"></p>
+  </div>
+  <div class="coppie" id="coppie"></div>
+  <p class="piccolo" style="margin-top:6px">Le prime 8 sane di training, ognuna accanto alla sua prima copia alterata.</p>
+  <figure class="fig" style="max-width:860px">
+    <div id="logit" role="img" aria-label="Logit di C2 per quattro gruppi di immagini di nocciola"></div>
+    <figcaption>Ogni trattino è un'immagine. Il logit delle sane e delle copie di training viene dalla testa a fold che non le ha viste. Le immagini di test sono quelle dello split di selezione: C2 non le ha mai viste, e non ha mai visto un difetto vero. Sopra lo zero C2 dice "alterata".</figcaption>
+  </figure>
+</div></section>
+
+<section class="band"><div class="col">
+  <p class="num-passo">Passo 5</p>
+  <h2 style="margin-top:0">La mappa: Grad-CAM su layer3</h2>
+  <p>Per un'immagine nuova, la mappa di C2 è Grad-CAM sul layer che la testa legge. La testa è lineare sulla media di layer3, quindi la mappa in ogni posizione è il contributo di quella posizione al logit: la somma dei 256 canali pesati con i pesi della testa, solo la parte positiva. <a href="mappe.html#gradcam">Grad-CAM passo per passo</a>.</p>
+  <div class="formula">S(i, j) = max(0, Σ<sub>k</sub> w<sub>k</sub> · A<sub>3</sub>(k, i, j))</div>
+  <p>La mappa nasce a 14 × 14 e si ingrandisce a 224 × 224. Si divide poi per una costante della categoria: il 99° percentile delle mappe delle sane di training. Così 1 vuol dire "acceso quanto le parti più accese di una sana", per tutte le immagini della categoria. Questa mappa è stata scelta il 5 dicembre con i <a href="mappe.html#sanity">sanity check</a>.</p>
+</div></section>
+
+<section class="band fondo" id="knn"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <p class="num-passo">Passi 6–7</p>
+    <h2 style="margin-top:0">Come il kNN usa la mappa</h2>
+    <p>Due nocciole della selezione, la prima con un difetto e la prima sana. Il kNN confronta ogni immagine con tutte le 391 sane di training e prende la distanza dalla più vicina. M1 descrive l'immagine con la media delle 49 posizioni di layer4. M2 "pool" usa una media pesata, e i pesi sono la mappa di C2 ridotta a 7 × 7.</p>
+  </div>
+  <div class="scelte" id="sceltaImg" role="group" aria-label="Immagine"></div>
+  <div class="quattro" id="quattro"></div>
+  <div class="formula">v<sub>M2</sub> = Σ<sub>i,j</sub> S<sub>7×7</sub>(i, j) · A<sub>4</sub>(:, i, j) / Σ<sub>i,j</sub> S<sub>7×7</sub>(i, j)   ·   v<sub>M1</sub> = Σ<sub>i,j</sub> A<sub>4</sub>(:, i, j) / 49</div>
+  <div class="col" style="margin-left:0"><p id="pesiTesto"></p></div>
+  <h3>La distanza dalla sana più vicina</h3>
+  <p class="col" style="margin-left:0">Il punteggio è la distanza dalla sana di training più vicina. Per leggerla serve un metro: i puntini grigi sono la stessa misura per ogni sana di training rispetto alle altre (leave-one-out). Un'immagine che cade oltre quasi tutti i puntini è più lontana dalle sane di quanto lo sia una sana: il kNN la segnala.</p>
+  <figure class="fig" style="max-width:980px">
+    <div id="distanze" role="img" aria-label="Distanza dell'immagine dalla sana più vicina, per M1 e M2, sopra le distanze leave-one-out delle sane"></div>
+    <div class="legenda"><span><i style="background:var(--grigio)"></i>una sana di training rispetto alle altre</span><span><i id="legImg" style="background:var(--rosso)"></i>l'immagine scelta</span></div>
+  </figure>
+  <div class="col" style="margin-left:0" id="vicini"></div>
+</div></section>
+
+<section class="band"><div class="col">
+  <h2 style="margin-top:0">Le altre colonne, e i controlli</h2>
+  <dl class="passi" style="margin:0">
+    <dt style="font-family:var(--serif);font-size:21px;margin-top:.6em">M2 siamese</dt>
+    <dd style="margin:.3em 0 0">La mappa, ripetuta sui tre canali, passa nella stessa rete come se fosse un'immagine. Il suo vettore medio va in un secondo kNN, contro le mappe delle sane di training. Le due distanze, ognuna in deviazioni standard dalle sane (z), si sommano: z(M1) + z(mappa).</dd>
+    <dt style="font-family:var(--serif);font-size:21px;margin-top:1em">c2 e conf</dt>
+    <dd style="margin:.3em 0 0">c2 è il logit di C2 da solo, senza kNN. Conf è M1 più il logit, tutti e due in z: z(M1) + z(logit). Conf usa la decisione di C2 ma non la sua mappa. Se M2 non supera conf, il merito è della decisione di C2, non della spiegazione.</dd>
+    <dt style="font-family:var(--serif);font-size:21px;margin-top:1em">_perm e _cas</dt>
+    <dd style="margin:.3em 0 0">Lo stesso M2 con la mappa di un'altra immagine di test (_perm), oppure con la mappa di una testa mai addestrata (_cas). Se fanno come M2, la mappa di quell'immagine e di quel C2 non serve.</dd>
+    <dt style="font-family:var(--serif);font-size:21px;margin-top:1em">La regola, fissata prima dei risultati</dt>
+    <dd style="margin:.3em 0 0">M2 aiuta se l'intervallo al 95% della sua differenza da conf sta tutto sopra zero, e se M2 batte la sua _perm e la sua _cas. L'AUROC è calcolata per categoria e mediata sulle 15; l'intervallo viene da 1000 repliche bootstrap delle immagini di test. <a href="risultati.html">I risultati</a>.</dd>
+  </dl>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Dati: <code>esporta_sito_c2.py</code> sul server, <code>costruisci_c2.py</code> sul Mac. Solo sane di training e split di selezione.</span>
+  <span><a href="risultati.html">Risultati</a> · <a href="index.html">La domanda</a></span>
+</div></footer>
+<div class="punta" id="punta" role="tooltip"></div>
+
+<script src="comune.js"></script>
+<script>
+{
+  const NOMI = {bottle: 'bottiglia', cable: 'cavo', capsule: 'capsula', carpet: 'tappeto', grid: 'griglia', hazelnut: 'nocciola', leather: 'cuoio', metal_nut: 'dado', pill: 'pillola', screw: 'vite', tile: 'piastrella', toothbrush: 'spazzolino', transistor: 'transistor', wood: 'legno', zipper: 'cerniera'};
+  const TESSERE = ['La sana di training', 'Mappa IG di C1', 'La zona dell\'oggetto', 'La copia con il difetto finto', 'Grad-CAM di C2 sulla sana', 'Grad-CAM di C2 sulla copia'];
+  let M, st = {cat: 'hazelnut', img: 0};
+  const punta = document.getElementById('punta');
+
+  function svg(tag, attr, testo) {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
+    if (testo != null) e.textContent = testo;
+    return e;
+  }
+  // Un suggerimento che segue il puntatore: il testo arriva sempre come textContent.
+  function suggerimento(el, testo) {
+    el.addEventListener('pointerenter', () => { punta.textContent = testo; punta.style.display = 'block'; });
+    el.addEventListener('pointermove', e => { punta.style.left = `${Math.min(e.clientX + 12, innerWidth - 270)}px`; punta.style.top = `${e.clientY + 14}px`; });
+    el.addEventListener('pointerleave', () => { punta.style.display = 'none'; });
+  }
+
+  // ------------------------------------------------------------ passi 2-4: una categoria
+  function categoria() {
+    const c = M.categorie[st.cat];
+    document.getElementById('sei').replaceChildren(...TESSERE.map((t, i) => {
+      const f = document.createElement('figure'), d = document.createElement('div'), cap = document.createElement('figcaption');
+      d.className = 'tessera'; d.setAttribute('role', 'img'); d.setAttribute('aria-label', `${t}, ${NOMI[st.cat]}`);
+      S.tessera(d, c.mosaico, i, 6, 1); cap.textContent = t; f.append(d, cap); return f;
+    }));
+    const [ls, lc] = c.logit;
+    document.getElementById('seiTesto').textContent =
+      `${NOMI[st.cat][0].toUpperCase() + NOMI[st.cat].slice(1)}: difetto finto "${c.tipo}", contorno in ciano. ` +
+      `C2 dà ${S.segno(ls, 2)} alla sana e ${S.segno(lc, 2)} alla copia (sopra zero = alterata; tutte e due le immagini sono di training, giudicate dalla testa a fold che non le ha viste). ` +
+      `Accuratezza bilanciata di C2 su sane e copie fuori campione: ${S.fmt(c.accuratezza, 2)}.` +
+      (c.texture ? ' È una texture: la zona è tutta l\'immagine.' : '') + ` Le ricette di questa classe:`;
+    document.getElementById('ricette').replaceChildren(...c.ricette.map(r => { const li = document.createElement('li'); li.textContent = r; return li; }));
+  }
+
+  // ------------------------------------------------------------ addestramento su hazelnut
+  function addestramento() {
+    const a = M.addestramento, L = a.logit;
+    const coppie = document.getElementById('coppie');
+    const n = Math.min(8, a.n_mostrate);
+    coppie.replaceChildren(...Array.from({length: n * 2}, (_, j) => {
+      const i = Math.floor(j / 2), copia = j % 2, f = document.createElement('figure'), d = document.createElement('div'), cap = document.createElement('figcaption');
+      f.style.margin = 0; d.className = 'tessera'; d.setAttribute('role', 'img'); d.setAttribute('aria-label', copia ? 'copia alterata' : 'sana');
+      // il mosaico ha 8 colonne: sana, copia, sana, copia...
+      S.tessera(d, a.mosaico, i * 2 + copia, 8, Math.ceil(a.n_mostrate * 2 / 8));
+      cap.textContent = copia ? 'copia, 1' : 'sana, 0'; f.append(d, cap); return f;
+    }));
+    const mediana = v => { const s = [...v].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+    const sopra = v => v.filter(x => x > 0).length / v.length;
+    document.getElementById('addTesto').textContent =
+      `C2 si addestra su ${a.n_train} sane di training (etichetta 0) e sulle loro ${a.n_train * a.k} copie (etichetta 1). ` +
+      `Fuori campione dice "alterata" al ${S.fmt(sopra(L.copie) * 100, 0)}% delle copie e al ${S.fmt(sopra(L.sane_train) * 100, 0)}% delle sane. ` +
+      `Sulle immagini vere della selezione, che non ha mai visto, dice "alterata" al ${S.fmt(sopra(L.anomale_test) * 100, 0)}% delle anomale e al ${S.fmt(sopra(L.sane_test) * 100, 0)}% delle sane. ` +
+      `Mediane del logit: sane ${S.segno(mediana(L.sane_train), 2)}, copie ${S.segno(mediana(L.copie), 2)}, anomale vere ${S.segno(mediana(L.anomale_test), 2)}.`;
+    disegnaLogit();
+  }
+
+  function disegnaLogit() {
+    const L = M.addestramento.logit, box = document.getElementById('logit');
+    const W = box.clientWidth || 800, stretto = W < 560, sx0 = stretto ? 104 : 210, sx1 = W - 12;
+    const righe = [['sane_train', 'Sane di training', 'var(--blu)'], ['copie', 'Copie con il difetto finto', 'var(--rosso)'],
+                   ['sane_test', 'Sane di test', 'var(--blu)'], ['anomale_test', 'Anomale vere di test', 'var(--rosso)']];
+    const corti = {sane_train: 'Sane train', copie: 'Copie', sane_test: 'Sane test', anomale_test: 'Anomale test'};
+    const tutti = righe.flatMap(([k]) => L[k]);
+    const lo = Math.floor(Math.min(...tutti)), hi = Math.ceil(Math.max(...tutti));
+    const passo = 38, top = 8, H = top + passo * righe.length + 30;
+    const x = v => sx0 + (v - lo) / (hi - lo) * (sx1 - sx0);
+    const s = svg('svg', {viewBox: `0 0 ${W} ${H}`});
+    for (let t = lo; t <= hi; t += (hi - lo > 12 ? 2 : 1)) {
+      s.append(svg('line', {x1: x(t), x2: x(t), y1: top, y2: H - 26, stroke: t === 0 ? 'var(--ink)' : 'var(--line)', 'stroke-width': t === 0 ? 1.5 : 1}));
+      s.append(svg('text', {x: x(t), y: H - 8, 'text-anchor': 'middle'}, S.segno(t, 0) || '0'));
+    }
+    righe.forEach(([k, et, col], r) => {
+      const y = top + passo * (r + 0.5);
+      s.append(svg('text', {x: 0, y: y + 4, class: 'et'}, stretto ? corti[k] : et));
+      for (const v of L[k]) s.append(svg('line', {x1: x(v), x2: x(v), y1: y - 11, y2: y + 11, stroke: col, 'stroke-width': 1.5, 'stroke-opacity': L[k].length > 100 ? 0.35 : 0.85}));
+      const n = svg('text', {x: W - 2, y: y - 13, 'text-anchor': 'end'}, `${L[k].length}`);
+      s.append(n);
+    });
+    s.append(svg('text', {x: x(0) + 5, y: H - 26 + 0, class: 'et'}, ''));
+    box.replaceChildren(s);
+  }
+
+  // ------------------------------------------------------------ passi 6-7: il kNN
+  function passo() {
+    const p = M.passi[st.img];
+    const q = document.getElementById('quattro');
+    const fig = (cont, testo) => { const f = document.createElement('figure'), c = document.createElement('figcaption'); c.textContent = testo; f.append(cont, c); return f; };
+    const im = (src, alt) => { const i = document.createElement('img'); i.src = src; i.alt = alt; i.style.borderRadius = '4px'; return i; };
+    const cv1 = document.createElement('canvas'), cv2 = document.createElement('canvas');
+    cv1.className = cv2.className = 'mappa';
+    cv1.setAttribute('role', 'img'); cv1.setAttribute('aria-label', 'I 49 pesi della mappa ridotta a 7 per 7');
+    cv2.setAttribute('role', 'img'); cv2.setAttribute('aria-label', 'Quanto è forte layer4 in ognuna delle 49 posizioni');
+    q.replaceChildren(fig(im(p.img, `Nocciola ${p.anomala ? 'con difetto' : 'sana'}`), `${p.anomala ? 'Con difetto' : 'Sana'}: ${p.file}`),
+                      fig(im(p.mappa, 'Grad-CAM di C2'), 'Grad-CAM di C2, 224 × 224'),
+                      fig(cv1, 'I pesi: la mappa ridotta a 7 × 7'),
+                      fig(cv2, 'Layer4: norma di ogni posizione'));
+    S.disegna(cv1, p.s7, 7, {vmax: 1});
+    S.disegna(cv2, p.norma7, 7);
+    const s7 = p.s7.flat(), somma = s7.reduce((a, b) => a + b, 0), max = Math.max(...s7);
+    const ordinati = [...s7].sort((a, b) => b - a), cinque = ordinati.slice(0, 5).reduce((a, b) => a + b, 0);
+    document.getElementById('pesiTesto').textContent =
+      `Ogni cella 7 × 7 è la media della mappa su un blocco di 32 × 32 pixel. Qui le 5 celle più accese portano il ${S.fmt(cinque / somma * 100, 0)}% del peso totale (con pesi uguali, come in M1, sarebbero il ${S.fmt(5 / 49 * 100, 0)}%). ` +
+      `Il vettore di M2 è quindi fatto soprattutto delle posizioni di layer4 che C2 ha indicato. C2 dà a questa immagine un logit di ${S.segno(p.logit, 2)}.`;
+    document.getElementById('legImg').style.background = p.anomala ? 'var(--rosso)' : 'var(--blu)';
+    disegnaDistanze();
+    const v = document.getElementById('vicini');
+    v.replaceChildren(...[['m1', 'M1'], ['pool', 'M2 pool']].map(([k, nome]) => {
+      const d = document.createElement('div'); d.className = 'vicino';
+      const t = document.createElement('div'); t.className = 'tessera'; t.setAttribute('role', 'img'); t.setAttribute('aria-label', `La sana più vicina per ${nome}`);
+      S.tessera(t, M.mosaico_train_hazelnut, p[k].vicino, 20, Math.ceil(391 / 20));
+      const pp = document.createElement('p'); pp.style.margin = 0;
+      const quota = p[k].loo.filter(x => x < p[k].minima).length / p[k].loo.length;
+      pp.textContent = `${nome}: la sana più vicina (a sinistra, n. ${p[k].vicino}) dista ${S.fmt(p[k].minima, 2)}. Il ${S.fmt(quota * 100, 0)}% delle sane di training sta più vicino alle altre: z = ${S.segno(p[k].z, 2)}.`;
+      d.append(t, pp); return d;
+    }));
+  }
+
+  function disegnaDistanze() {
+    const p = M.passi[st.img], box = document.getElementById('distanze');
+    const W = box.clientWidth || 900, stretto = W < 560, sx0 = stretto ? 70 : 110, sx1 = W - 14;
+    const col = p.anomala ? 'var(--rosso)' : 'var(--blu)';
+    const s = svg('svg', {viewBox: `0 0 ${W} ${2 * 86 + 6}`});
+    [['m1', 'M1'], ['pool', 'M2 pool']].forEach(([k, nome], r) => {
+      const d = p[k], y0 = r * 86 + 10;
+      const tutti = [...d.loo, d.minima];
+      const lo = Math.min(...tutti) * 0.96, hi = Math.max(...tutti) * 1.03;
+      const x = v => sx0 + (v - lo) / (hi - lo) * (sx1 - sx0);
+      s.append(svg('text', {x: 0, y: y0 + 30, class: 'et'}, nome));
+      s.append(svg('line', {x1: sx0, x2: sx1, y1: y0 + 50, y2: y0 + 50, stroke: 'var(--line)'}));
+      // ogni sana di training: un puntino, con un piccolo spostamento verticale fisso per non sovrapporli
+      d.loo.forEach((v, i) => s.append(svg('circle', {cx: x(v), cy: y0 + 22 + ((i * 7919) % 23), r: 2.6, fill: 'var(--grigio)', 'fill-opacity': 0.7})));
+      const g = svg('g', {tabindex: 0});
+      g.append(svg('line', {x1: x(d.minima), x2: x(d.minima), y1: y0 + 8, y2: y0 + 52, stroke: col, 'stroke-width': 2.5}));
+      g.append(svg('circle', {cx: x(d.minima), cy: y0 + 8, r: 6, fill: col, stroke: 'var(--bg)', 'stroke-width': 2}));
+      g.append(svg('title', {}, `${nome}: distanza ${S.fmt(d.minima, 2)}, z ${S.segno(d.z, 2)}`));
+      s.append(g);
+      const tick = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4)));
+      const passo = (hi - lo) / tick > 8 ? tick * 2 : tick;
+      for (let t = Math.ceil(lo / passo) * passo; t <= hi; t += passo)
+        s.append(svg('text', {x: x(t), y: y0 + 66, 'text-anchor': 'middle'}, S.fmt(t, passo < 1 ? 1 : 0)));
+      const et = svg('text', {x: Math.min(x(d.minima) + 9, sx1 - 4), y: y0 + 12, class: 'et', 'text-anchor': x(d.minima) > sx1 - 120 ? 'end' : 'start'}, `z = ${S.segno(d.z, 1)}`);
+      if (x(d.minima) > sx1 - 120) et.setAttribute('x', x(d.minima) - 10);
+      s.append(et);
+    });
+    box.replaceChildren(s);
+  }
+
+  function bottoni(el, voci, chiave, cambia) {
+    el.replaceChildren(...Object.entries(voci).map(([k, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String(String(st[chiave]) === k));
+      b.addEventListener('click', () => { for (const x of el.children) x.setAttribute('aria-pressed', String(x.dataset.k === k)); cambia(k); });
+      return b;
+    }));
+  }
+
+  S.carica('c2_metodo.json').then(m => {
+    M = m;
+    bottoni(document.getElementById('sceltaCat'), Object.fromEntries(Object.entries(NOMI).map(([k, v]) => [k, v[0].toUpperCase() + v.slice(1)])), 'cat', c => { st.cat = c; categoria(); });
+    bottoni(document.getElementById('sceltaImg'), Object.fromEntries(M.passi.map((p, i) => [String(i), p.anomala ? `Nocciola con difetto (${p.file.split('/')[0]})` : 'Nocciola sana'])), 'img', i => { st.img = Number(i); passo(); });
+    categoria(); addestramento(); passo();
+    new ResizeObserver(() => { disegnaLogit(); disegnaDistanze(); }).observe(document.getElementById('knn'));
+  }).catch(e => S.errore(document.getElementById('seiTesto'), e));
+}
+</script>
+</body>
+</html>
