@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posizione e negativi · Salienza e kNN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.filiera{display:grid;gap:10px 14px;grid-template-columns:minmax(150px,220px) minmax(0,1fr);align-items:start;margin-top:10px}
+.filiera h3{margin:4px 0 2px;font-size:16px}
+.filiera p{margin:0;font-size:14px;color:var(--muted)}
+.copie{display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.verdetto{border-left:4px solid var(--ink);padding:6px 0 6px 14px;margin:14px 0;font-size:17px}
+.verdetto b{font-weight:600}
+.verdetto .piccolo{display:block;margin-top:4px}
+@media(max-width:700px){.filiera{grid-template-columns:minmax(0,1fr)}.filiera>div:nth-child(odd){margin-top:12px}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="posizione.html" aria-current="page">Posizione e negativi</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="col">
+  <h1>Dove nascono i difetti finti di C2, e i negativi difficili</h1>
+  <p class="lead">C2 impara da due gruppi di immagini: le sane di training e le loro copie con un <b>difetto finto</b> di classe. Finora il difetto nasceva dentro la <b>zona dell'oggetto trovata dalla mappa di C1</b>. Qui due domande: serve davvero metterlo lì, o va bene <b>ovunque</b>? E aiuta mostrare a C2 delle sane <b>ruotate, spostate, con più o meno luce</b>, dicendogli che sono ancora sane?</p>
+  <div class="flusso" aria-label="Le quattro varianti">
+    <span class="blocco">sane di training</span><span class="freccia">+</span>
+    <span class="blocco s">copie con un difetto: nella zona di C1 oppure in un disco a caso</span><span class="freccia">+</span>
+    <span class="blocco c">(se richiesto) negativi difficili</span><span class="freccia">→</span>
+    <span class="blocco">testa C2 top-1</span>
+  </div>
+  <p class="piccolo">Quattro varianti, tutto il resto uguale (stesse ricette, 4 copie per immagine, stesso seme): <b>zona</b> (la C2 di adesso), <b>casuale</b>, <b>zona + negativi</b>, <b>casuale + negativi</b>. Il disco a caso ha la stessa area della zona di C1 e il centro in un punto qualunque dell'immagine, anche sul fondo o tagliato dal bordo. Le regole sono state fissate il 13 dicembre, prima dei risultati, sull'AUROC del logit di C2 (media sulle 15 classi, intervallo bootstrap al 95% della differenza): la posizione <b>non conta</b> se casuale − zona sta tutto in ±<span id="margine">0,02</span>; i negativi <b>aiutano</b> se zona + negativi − zona sta tutto sopra zero. Solo split di selezione.</p>
+</div></header>
+
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Le copie di training, su immagini vere</h2>
+    <p>Sono esattamente le copie usate nella corsa: stesse funzioni, stessi semi. Il bordo ciano è la regione in cui la ricetta del difetto poteva lavorare (la zona di C1, oppure il disco a caso), non un difetto vero.</p>
+  </div>
+  <div class="scelte" id="sceltaCat" role="group" aria-label="Categoria"></div>
+  <div class="scelte" id="sceltaImg" role="group" aria-label="Immagine"></div>
+  <div class="filiera" id="filiera"><p class="carico">Carico i dati…</p></div>
+</div></section>
+
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Le quattro varianti in media</h2>
+    <p>Media sulle 15 classi. "Accuratezza" è sulle sane e sulle copie con i difetti della variante, fuori campione (i negativi non sono contati). "Sane accese" è la parte delle sane di selezione con almeno una cella accesa nella mappa; "cella sul difetto" è la parte delle anomale vere in cui la cella che decide il logit tocca il difetto.</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabMedie"></table></div>
+</div></section>
+
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Domanda 1: conta dove si mette il difetto?</h2>
+  </div>
+  <div class="cifre" id="cifrePos"></div>
+  <div class="col" style="margin-left:0">
+    <div class="verdetto" id="verdettoPos"></div>
+    <p id="testoPos"></p>
+    <h3>Classe per classe</h3>
+    <p>AUROC del logit di C2. Le righe evidenziate cambiano di più di 0,02. Sulle 5 texture la zona di C1 è già tutta l'immagine, quindi le copie "a caso" sono le stesse e i numeri vengono identici (è anche un controllo che il codice fa la cosa giusta).</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabPos"></table></div>
+</div></section>
+
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Domanda 2: i negativi difficili aiutano?</h2>
+  </div>
+  <div class="cifre" id="cifreNeg"></div>
+  <div class="col" style="margin-left:0">
+    <div class="verdetto" id="verdettoNeg"></div>
+    <p id="testoNeg"></p>
+    <h3>Classe per classe</h3>
+    <p>Le righe evidenziate sono quelle dove il logit perde più di 0,2.</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabNeg"></table></div>
+  <div class="col" style="margin-left:0">
+    <h3>Perché, probabilmente</h3>
+    <div id="perche"></div>
+  </div>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">Che cosa resta aperto</h2>
+  <ul id="aperto"></ul>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Copie da <code>esporta_posizione.py</code> (server), numeri da <code>c2_posizione_negativi.py</code>, disegnati da <code>costruisci_posizione.py</code>. Solo split di selezione.</span>
+  <span><a href="topk.html">C2 top-1</a> · <a href="risultati.html">Risultati</a></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script>
+{
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const pc = x => x == null ? '—' : `${S.fmt(x * 100, 0)}%`;
+  const f3 = x => x == null ? '—' : S.fmt(x, 3);
+  const nomeCat = c => c.replace('_', ' ');
+  const cifre = (id, voci) => document.getElementById(id).replaceChildren(...voci.map(([v, t]) => {
+    const d = el('div', 'cifra'); d.append(el('b', '', v), el('span', '', t)); return d; }));
+  const tabella = (id, intest, righe) => {
+    const t = document.getElementById(id);
+    const th = el('thead'), tr0 = el('tr');
+    intest.forEach(([x, n]) => tr0.append(el('th', n ? 'n' : '', x))); th.append(tr0);
+    const tb = el('tbody');
+    for (const {celle, scelto} of righe) {
+      const tr = el('tr'); if (scelto) tr.className = 'scelto';
+      celle.forEach((x, i) => { const td = el('td', intest[i][1] ? 'n' : '', x); td.dataset.l = intest[i][0]; tr.append(td); });
+      tb.append(tr);
+    }
+    t.replaceChildren(th, tb);
+  };
+
+  S.carica('posizione.json').then(P => {
+    document.getElementById('margine').textContent = S.fmt(P.margine, 2);
+    const M = P.mosaico;
+    const tessera = (i, etichetta) => { const d = el('div', 'tessera'); d.setAttribute('role', 'img'); d.setAttribute('aria-label', etichetta);
+      S.tessera(d, M.url, i, M.colonne, M.righe); return d; };
+
+    // ---------------- le copie
+    let cat = P.categorie[0], img = 0;
+    const fil = document.getElementById('filiera'), sc = document.getElementById('sceltaCat'), si = document.getElementById('sceltaImg');
+    const mostra = () => {
+      const x = cat.immagini[img], b = x.base, k = x.k;
+      const riga = (titolo, testo, indici, nome) => {
+        const a = el('div'); a.append(el('h3', '', titolo), el('p', '', testo));
+        const g = el('div', 'copie'); indici.forEach((i, j) => g.append(tessera(i, `${x.file}, ${nome} ${j + 1}`)));
+        return [a, g];
+      };
+      const da = n => Array.from({length: k}, (_, j) => b + 1 + n * k + j);
+      fil.replaceChildren(
+        ...riga('La sana', cat.texture ? 'Texture: la zona di C1 è tutta l\'immagine.' : 'Con il bordo della zona dell\'oggetto trovata dalla mappa di C1.', [b], 'sana'),
+        ...riga('Difetti nella zona di C1', 'La C2 di adesso: la ricetta lavora dentro la zona e sul suo bordo.', da(0), 'copia nella zona'),
+        ...riga('Difetti in un disco a caso', cat.texture ? 'Sulle texture sono le stesse copie di sopra.' : 'Stessa area della zona, centro ovunque: anche sul fondo o tagliato dal bordo.', da(1), 'copia nel disco a caso'),
+        ...riga('Negativi difficili', cat.solo_luce ? 'Solo più o meno luce: nel transistor "spostato" e "ruotato" è un difetto vero.' : 'Sane ruotate fino a 15°, spostate fino a 16 pixel, luce ±15%. Etichetta: sana.', da(2), 'negativo difficile'));
+    };
+    const disegnaImg = () => si.replaceChildren(...cat.immagini.map((x, i) => {
+      const bt = el('button', '', `Immagine ${i + 1}`); bt.type = 'button'; bt.setAttribute('aria-pressed', String(i === img));
+      bt.addEventListener('click', () => { img = i; [...si.children].forEach((y, j) => y.setAttribute('aria-pressed', String(j === i))); mostra(); });
+      return bt;
+    }));
+    sc.replaceChildren(...P.categorie.map(c => {
+      const bt = el('button', '', nomeCat(c.nome)); bt.type = 'button'; bt.dataset.k = c.nome; bt.setAttribute('aria-pressed', String(c === cat));
+      bt.addEventListener('click', () => { cat = c; img = 0; for (const y of sc.children) y.setAttribute('aria-pressed', String(y.dataset.k === c.nome)); disegnaImg(); mostra(); });
+      return bt;
+    }));
+    disegnaImg(); mostra();
+
+    // ---------------- le medie
+    const m = P.media, nomeVar = {zona: 'zona (adesso)', casuale: 'casuale', zona_negativi: 'zona + negativi', casuale_negativi: 'casuale + negativi'};
+    tabella('tabMedie', [['Variante'], ['Accuratezza', 1], ['AUROC logit', 1], ['conf', 1], ['M2 siamese', 1], ['M2 pool', 1], ['M1', 1], ['Sane accese', 1], ['Cella sul difetto', 1]],
+      Object.keys(nomeVar).map(v => ({scelto: v === 'zona', celle: [nomeVar[v], f3(m[v].accuratezza_c2), f3(m[v].c2), f3(m[v].conf), f3(m[v].siamese), f3(m[v].pool), f3(m[v].m1), pc(m[v].accese_sane), pc(m[v].colpite)]})));
+
+    // ---------------- domanda 1
+    const C = P.confronti, pos = C['casuale-zona'].c2, posConf = C['casuale-zona'].conf;
+    cifre('cifrePos', [
+      [`${f3(m.zona.c2)} → ${f3(m.casuale.c2)}`, 'AUROC del logit, zona → casuale'],
+      [`${f3(m.zona.conf)} → ${f3(m.casuale.conf)}`, 'conf = M1 + logit'],
+      [`${pc(m.zona.colpite)} → ${pc(m.casuale.colpite)}`, 'anomale con la cella che decide sul difetto'],
+    ]);
+    const vp = document.getElementById('verdettoPos');
+    vp.append('Verdetto con la regola: ', el('b', '', P.verdetti.posizione.toUpperCase()),
+      el('span', 'piccolo', `casuale − zona = ${S.segno(pos.differenza, 3)}, intervallo ${S.intervallo(pos.basso, pos.alto)}: esce da ±${S.fmt(P.margine, 2)} in basso, ma contiene lo zero.`));
+    const oggetti = Object.entries(P.per_classe).filter(([c]) => !['carpet', 'grid', 'leather', 'tile', 'wood'].includes(c));
+    const cambiate = oggetti.filter(([, r]) => Math.abs(r.casuale.c2 - r.zona.c2) > 0.02).map(([c, r]) => `${nomeCat(c)} ${f3(r.zona.c2)} → ${f3(r.casuale.c2)}`);
+    document.getElementById('testoPos').textContent =
+      `C2 con i difetti messi a caso perde un poco, ma non abbastanza per dire che è peggio, e non abbastanza poco per dire che è uguale. Sui soli 10 oggetti la differenza è ${S.segno(pos.differenza_oggetti, 3)} ${S.intervallo(pos.basso_oggetti, pos.alto_oggetti)}. Il calo viene da poche classi: ${cambiate.join(', ')}; nelle altre il numero non si muove. Probabilmente perché lì un disco a caso cade spesso fuori dall'oggetto, e la copia insegna meno su come appare un difetto sull'oggetto. Con conf la differenza quasi sparisce: ${S.segno(posConf.differenza, 3)} ${S.intervallo(posConf.basso, posConf.alto)}.`;
+    tabella('tabPos', [['Classe'], ['Logit, zona', 1], ['Logit, casuale', 1], ['Differenza', 1], ['Accuratezza, zona', 1], ['Accuratezza, casuale', 1], ['Cella sul difetto, zona', 1], ['Cella sul difetto, casuale', 1]],
+      Object.entries(P.per_classe).map(([c, r]) => ({scelto: Math.abs(r.casuale.c2 - r.zona.c2) > 0.02,
+        celle: [nomeCat(c), f3(r.zona.c2), f3(r.casuale.c2), S.segno(r.casuale.c2 - r.zona.c2, 3), f3(r.zona.accuratezza_c2), f3(r.casuale.accuratezza_c2), pc(r.zona.colpite), pc(r.casuale.colpite)]})));
+
+    // ---------------- domanda 2
+    const neg = C['zona_negativi-zona'].c2, negCas = C['casuale_negativi-casuale'].c2;
+    cifre('cifreNeg', [
+      [`${f3(m.zona.c2)} → ${f3(m.zona_negativi.c2)}`, 'AUROC del logit, zona → zona + negativi'],
+      [`${pc(m.zona.accese_sane)} → ${pc(m.zona_negativi.accese_sane)}`, 'sane di selezione con la mappa accesa'],
+      [`${pc(m.zona.colpite)} → ${pc(m.zona_negativi.colpite)}`, 'anomale con la cella che decide sul difetto'],
+    ]);
+    const vn = document.getElementById('verdettoNeg');
+    vn.append('Verdetto con la regola: ', el('b', '', P.verdetti.negativi.toUpperCase()),
+      el('span', 'piccolo', `zona + negativi − zona = ${S.segno(neg.differenza, 3)}, intervallo ${S.intervallo(neg.basso, neg.alto)}: tutto sotto zero, quindi peggiorano. Anche con i difetti a caso: ${S.segno(negCas.differenza, 3)} ${S.intervallo(negCas.basso, negCas.alto)}.`));
+    const crolla = r => r.zona.c2 - r.zona_negativi.c2 > 0.2;
+    const crollate = Object.entries(P.per_classe).filter(([, r]) => crolla(r));
+    document.getElementById('testoNeg').textContent =
+      `Non è un calo uniforme: in ${crollate.length} classi su 15 (${crollate.map(([c]) => nomeCat(c)).join(', ')}) il logit perde più di 0,2, e in alcune scende sotto 0,5, cioè ordina le immagini al contrario. In queste classi la testa non separa più sane e copie: l'accuratezza sulle copie va verso 0,5 (come tirare a caso), gran parte delle sane di selezione ha la mappa accesa e la cella che decide non cade più sul difetto. Nelle altre classi il calo è piccolo o nullo.`;
+    tabella('tabNeg', [['Classe'], ['Logit, zona', 1], ['Logit, + negativi', 1], ['Accuratezza, zona', 1], ['Accuratezza, + negativi', 1], ['Sane accese, zona', 1], ['Sane accese, + negativi', 1]],
+      Object.entries(P.per_classe).map(([c, r]) => ({scelto: crolla(r),
+        celle: [nomeCat(c), f3(r.zona.c2), f3(r.zona_negativi.c2), f3(r.zona.accuratezza_c2), f3(r.zona_negativi.accuratezza_c2), pc(r.zona.accese_sane), pc(r.zona_negativi.accese_sane)]})));
+    const tr = P.per_classe.transistor;
+    document.getElementById('perche').replaceChildren(...[
+      'È un\'ipotesi, non ancora verificata. Le classi che crollano sono oggetti centrati e sempre nella stessa posa (capsula, vite, pillola, dado, spazzolino, cerniera) e la griglia, un motivo regolare. Ruotare o spostare l\'immagine lascia due tracce: i pixel che entrano dal bordo sono presi a specchio, quindi compaiono cuciture e pezzi di oggetto riflessi; e l\'oggetto non è più dove sta di solito.',
+      'Per C2 una cucitura o un pezzo fuori posto assomigliano molto a un difetto incollato. Se la stessa cosa compare nelle copie "alterate" e nei negativi "sani", la testa non può separarle e finisce a metà: sane e copie hanno lo stesso punteggio.',
+      `L'indizio a favore: nel transistor i negativi erano solo più o meno luce, senza rotazioni né spostamenti, e lì il logit sale (${f3(tr.zona.c2)} → ${f3(tr.zona_negativi.c2)}) invece di scendere.`,
+    ].map(x => el('p', '', x)));
+
+    // ---------------- aperto
+    document.getElementById('aperto').replaceChildren(...[
+      `Posizione: con 15 classi l'intervallo è troppo largo per dire "uguale" o "peggio". La differenza si concentra in ${cambiate.length} oggetti (${cambiate.map(x => x.split(' ').slice(0, -3).join(' ')).join(', ')}).`,
+      'Negativi difficili: rifarli con la sola luce su tutte le classi direbbe se il problema è la geometria (rotazioni, spostamenti e bordi a specchio) o l\'idea in sé.',
+      'Nessuna variante cambia la conclusione sulla mappa: con la testa top-1 la mappa che riceve M2 resta la decisione di C2 disegnata (vedi la pagina C2 top-1).',
+    ].map(x => el('li', '', x)));
+  }).catch(e => S.errore(document.getElementById('filiera'), e));
+}
+</script>
+</body>
+</html>
