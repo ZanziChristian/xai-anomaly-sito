@@ -41,7 +41,7 @@
     <span class="blocco c">(se richiesto) negativi difficili</span><span class="freccia">→</span>
     <span class="blocco">testa C2 top-1</span>
   </div>
-  <p class="piccolo">Quattro varianti, tutto il resto uguale (stesse ricette, 4 copie per immagine, stesso seme): <b>zona</b> (la C2 di adesso), <b>casuale</b>, <b>zona + negativi</b>, <b>casuale + negativi</b>. Il disco a caso ha la stessa area della zona di C1 e il centro in un punto qualunque dell'immagine, anche sul fondo o tagliato dal bordo. Le regole sono state fissate il 13 dicembre, prima dei risultati, sull'AUROC del logit di C2 (media sulle 15 classi, intervallo bootstrap al 95% della differenza): la posizione <b>non conta</b> se casuale − zona sta tutto in ±<span id="margine">0,02</span>; i negativi <b>aiutano</b> se zona + negativi − zona sta tutto sopra zero. Solo split di selezione.</p>
+  <p class="piccolo">Quattro varianti, tutto il resto uguale (stesse ricette, 4 copie per immagine, stesso seme): <b>zona</b> (la C2 di adesso), <b>casuale</b>, <b>zona + negativi</b>, <b>casuale + negativi</b>. Il disco a caso ha la stessa area della zona di C1 e il centro in un punto qualunque dell'immagine, anche sul fondo o tagliato dal bordo. Le regole sono state fissate il 13 dicembre, prima dei risultati, sull'AUROC del logit di C2 (media sulle 15 classi, intervallo bootstrap al 95% della differenza): la posizione <b>non conta</b> se casuale − zona sta tutto in ±<span id="margine">0,02</span>; i negativi <b>aiutano</b> se zona + negativi − zona sta tutto sopra zero. Il 14 dicembre si è aggiunta una quinta variante, <b>zona + sola luce</b>, con la stessa regola dei negativi. Solo split di selezione.</p>
 </div></header>
 
 <section class="band fondo"><div class="largo">
@@ -56,7 +56,7 @@
 
 <section class="band"><div class="largo">
   <div class="col" style="margin-left:0">
-    <h2 style="margin-top:0">Le quattro varianti in media</h2>
+    <h2 style="margin-top:0">Le varianti in media</h2>
     <p>Media sulle 15 classi. "Accuratezza" è sulle sane e sulle copie con i difetti della variante, fuori campione (i negativi non sono contati). "Sane accese" è la parte delle sane di selezione con almeno una cella accesa nella mappa; "cella sul difetto" è la parte delle anomale vere in cui la cella che decide il logit tocca il difetto.</p>
   </div>
   <div class="scroll"><table class="stack" id="tabMedie"></table></div>
@@ -89,18 +89,35 @@
   </div>
   <div class="scroll"><table class="stack" id="tabNeg"></table></div>
   <div class="col" style="margin-left:0">
-    <h3>Perché, probabilmente</h3>
+    <h3>Come crolla, e perché</h3>
     <div id="perche"></div>
+    <p>Parte delle immagini di ogni gruppo che C2 chiama alterate (logit sopra zero):</p>
   </div>
+  <div class="scroll"><table class="stack" id="tabDiagnosi"></table></div>
 </div></section>
 
-<section class="band fondo"><div class="col">
+<section class="band fondo"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Seconda prova: negativi con la sola luce</h2>
+    <p>Corsa del 14 dicembre. Si tolgono rotazione e spostamento in tutte le classi: i negativi sono le sane di training, solo schiarite o scurite fino al 15%. Tutto il resto è identico.</p>
+  </div>
+  <div class="cifre" id="cifreLuce"></div>
+  <div class="col" style="margin-left:0">
+    <div class="verdetto" id="verdettoLuce"></div>
+    <p id="testoLuce"></p>
+    <h3>Classe per classe</h3>
+    <p>Le righe evidenziate cambiano di più di 0,02 sul logit.</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabLuce"></table></div>
+</div></section>
+
+<section class="band"><div class="col">
   <h2 style="margin-top:0">Che cosa resta aperto</h2>
   <ul id="aperto"></ul>
 </div></section>
 
 <footer class="band piede"><div class="largo">
-  <span>Copie da <code>esporta_posizione.py</code> (server), numeri da <code>c2_posizione_negativi.py</code>, disegnati da <code>costruisci_posizione.py</code>. Solo split di selezione.</span>
+  <span>Copie da <code>esporta_posizione.py</code> (server), numeri da <code>c2_posizione_negativi.py</code> e <code>c2_negativi_luce.py</code>, diagnosi da <code>diagnosi_negativi.py</code>, disegnati da <code>costruisci_posizione.py</code>. Solo split di selezione.</span>
   <span><a href="topk.html">C2 top-1</a> · <a href="risultati.html">Risultati</a></span>
 </div></footer>
 
@@ -162,7 +179,7 @@
     disegnaImg(); mostra();
 
     // ---------------- le medie
-    const m = P.media, nomeVar = {zona: 'zona (adesso)', casuale: 'casuale', zona_negativi: 'zona + negativi', casuale_negativi: 'casuale + negativi'};
+    const m = P.media, nomeVar = {zona: 'zona (adesso)', casuale: 'casuale', zona_negativi: 'zona + negativi', casuale_negativi: 'casuale + negativi', zona_luce: 'zona + sola luce'};
     tabella('tabMedie', [['Variante'], ['Accuratezza', 1], ['AUROC logit', 1], ['conf', 1], ['M2 siamese', 1], ['M2 pool', 1], ['M1', 1], ['Sane accese', 1], ['Cella sul difetto', 1]],
       Object.keys(nomeVar).map(v => ({scelto: v === 'zona', celle: [nomeVar[v], f3(m[v].accuratezza_c2), f3(m[v].c2), f3(m[v].conf), f3(m[v].siamese), f3(m[v].pool), f3(m[v].m1), pc(m[v].accese_sane), pc(m[v].colpite)]})));
 
@@ -197,22 +214,50 @@
     const crolla = r => r.zona.c2 - r.zona_negativi.c2 > 0.2;
     const crollate = Object.entries(P.per_classe).filter(([, r]) => crolla(r));
     document.getElementById('testoNeg').textContent =
-      `Non è un calo uniforme: in ${crollate.length} classi su 15 (${crollate.map(([c]) => nomeCat(c)).join(', ')}) il logit perde più di 0,2, e in alcune scende sotto 0,5, cioè ordina le immagini al contrario. In queste classi la testa non separa più sane e copie: l'accuratezza sulle copie va verso 0,5 (come tirare a caso), gran parte delle sane di selezione ha la mappa accesa e la cella che decide non cade più sul difetto. Nelle altre classi il calo è piccolo o nullo.`;
+      `Non è un calo uniforme: in ${crollate.length} classi su 15 (${crollate.map(([c]) => nomeCat(c)).join(', ')}) il logit perde più di 0,2, e in alcune scende sotto 0,5, cioè ordina le immagini al contrario. In queste classi l'accuratezza sulle copie va verso 0,5 (come tirare a caso), gran parte delle sane di selezione ha la mappa accesa e la cella che decide di rado cade sul difetto. Nelle altre classi il calo è piccolo o nullo.`;
     tabella('tabNeg', [['Classe'], ['Logit, zona', 1], ['Logit, + negativi', 1], ['Accuratezza, zona', 1], ['Accuratezza, + negativi', 1], ['Sane accese, zona', 1], ['Sane accese, + negativi', 1]],
       Object.entries(P.per_classe).map(([c, r]) => ({scelto: crolla(r),
         celle: [nomeCat(c), f3(r.zona.c2), f3(r.zona_negativi.c2), f3(r.zona.accuratezza_c2), f3(r.zona_negativi.accuratezza_c2), pc(r.zona.accese_sane), pc(r.zona_negativi.accese_sane)]})));
-    const tr = P.per_classe.transistor;
+    const D = P.diagnosi;
+    // Le sane di selezione che C2 chiama alterate (logit > 0), sommate sulle classi crollate.
+    const conta = v => crollate.reduce(([x, n], [, r]) => [x + r[v].sane_alterate[0], n + r[v].sane_alterate[1]], [0, 0]);
+    const [sPrima, nSane] = conta('zona'), [sDopo] = conta('zona_negativi');
     document.getElementById('perche').replaceChildren(...[
-      'È un\'ipotesi, non ancora verificata. Le classi che crollano sono oggetti centrati e sempre nella stessa posa (capsula, vite, pillola, dado, spazzolino, cerniera) e la griglia, un motivo regolare. Ruotare o spostare l\'immagine lascia due tracce: i pixel che entrano dal bordo sono presi a specchio, quindi compaiono cuciture e pezzi di oggetto riflessi; e l\'oggetto non è più dove sta di solito.',
-      'Per C2 una cucitura o un pezzo fuori posto assomigliano molto a un difetto incollato. Se la stessa cosa compare nelle copie "alterate" e nei negativi "sani", la testa non può separarle e finisce a metà: sane e copie hanno lo stesso punteggio.',
-      `L'indizio a favore: nel transistor i negativi erano solo più o meno luce, senza rotazioni né spostamenti, e lì il logit sale (${f3(tr.zona.c2)} → ${f3(tr.zona_negativi.c2)}) invece di scendere.`,
+      `Che cosa si vede: nelle ${crollate.length} classi crollate C2 chiama "alterate" ${sDopo} sane di selezione su ${nSane}; senza i negativi erano ${sPrima}. Quindi la testa non è solo incerta: mette le sane normali dalla parte sbagliata.`,
+      'La causa è una scorciatoia creata da come sono fatti i dati: solo i negativi sono ruotati e spostati, le copie con il difetto mai. Alla testa basta imparare "trasformata = sana, originale = alterata". Le sane originali finiscono così tra le alterate, ma i negativi sono quattro volte più numerosi e sbagliare le prime costa poco.',
+      `La prova (15 dicembre, solo immagini di training, ognuna giudicata da una testa che non l'ha vista): si prendono le copie con il difetto e si ruotano e spostano come i negativi. Il difetto c'è ancora, ma nella capsula quelle chiamate alterate passano da ${pc(D.capsule.zona_negativi.difetto)} a ${pc(D.capsule.zona_negativi.difetto_girato)}, nella griglia da ${pc(D.grid.zona_negativi.difetto)} a ${pc(D.grid.zona_negativi.difetto_girato)}, nello spazzolino da ${pc(D.toothbrush.zona_negativi.difetto)} a ${pc(D.toothbrush.zona_negativi.difetto_girato)}. Nella bottiglia, che non era crollata, il difetto si vede comunque.`,
+      'Basta spostare le sane di 8 pixel interi, senza interpolazione, perché tornino quasi tutte "sane": la traccia sta quindi già nello spostamento e nel bordo a specchio. La prova è su 3 delle 7 classi crollate.',
+      `C'è anche un motivo per non buttare l'idea: la C2 di adesso, senza negativi, chiama alterate molte sane solo perché ruotate e spostate (${pc(D.grid.zona.negativi)} nella griglia, ${pc(D.capsule.zona.negativi)} nella capsula e nella bottiglia). Il rimedio da provare è trasformare allo stesso modo anche le copie con il difetto, così la trasformazione non dice più niente sull'etichetta.`,
     ].map(x => el('p', '', x)));
+
+    tabella('tabDiagnosi', [['Classe'], ['C2'], ['Sane', 1], ['Sane ruotate e spostate', 1], ['Difetto', 1], ['Difetto ruotato e spostato', 1], ['Sane spostate di 8 pixel', 1]],
+      Object.entries(D).flatMap(([c, v]) => ['zona', 'zona_negativi'].map(k => ({scelto: k === 'zona_negativi',
+        celle: [nomeCat(c), nomeVar[k], pc(v[k].sane), pc(v[k].negativi), pc(v[k].difetto), pc(v[k].difetto_girato), pc(v[k].sane_8px)]}))));
+
+    // ---------------- sola luce
+    const luce = C['zona_luce-zona'].c2, luceConf = C['zona_luce-zona'].conf;
+    cifre('cifreLuce', [
+      [`${f3(m.zona.c2)} → ${f3(m.zona_luce.c2)}`, 'AUROC del logit, zona → zona + sola luce'],
+      [`${f3(m.zona.conf)} → ${f3(m.zona_luce.conf)}`, 'conf = M1 + logit'],
+      [`${pc(m.zona.accese_sane)} → ${pc(m.zona_luce.accese_sane)}`, 'sane di selezione con la mappa accesa'],
+    ]);
+    document.getElementById('verdettoLuce').append('Verdetto con la regola: ', el('b', '', P.verdetti.luce.toUpperCase()),
+      el('span', 'piccolo', `zona + sola luce − zona = ${S.segno(luce.differenza, 3)}, intervallo ${S.intervallo(luce.basso, luce.alto)}: contiene lo zero.`));
+    const righeLuce = Object.entries(P.per_classe), delta = r => r.zona_luce.c2 - r.zona.c2;
+    const crollateLuce = righeLuce.filter(([, r]) => delta(r) < -0.2).length;
+    const elenco = f => righeLuce.filter(([, r]) => f(delta(r))).map(([c, r]) => `${nomeCat(c)} ${f3(r.zona.c2)} → ${f3(r.zona_luce.c2)}`).join(', ');
+    document.getElementById('testoLuce').textContent =
+      `${crollateLuce === 0 ? 'Nessuna classe crolla' : `Crollano ${crollateLuce} classi`}: il crollo veniva quindi da rotazione e spostamento, non dal fatto di aggiungere negativi. Salgono ${elenco(d => d > 0.002)}; scendono ${elenco(d => d < -0.002)}. Su conf la differenza è ${S.segno(luceConf.differenza, 3)} ${S.intervallo(luceConf.basso, luceConf.alto)}, tutta sopra zero; la regola però era stata fissata sul logit, quindi è un'indicazione e non un verdetto. Le sane di selezione sono poche (da 2 a 12 per classe): in una singola classe basta un'immagine per spostare molto il numero.`;
+    tabella('tabLuce', [['Classe'], ['Logit, zona', 1], ['Logit, + luce', 1], ['Differenza', 1], ['conf, zona', 1], ['conf, + luce', 1], ['Accuratezza, zona', 1], ['Accuratezza, + luce', 1]],
+      righeLuce.map(([c, r]) => ({scelto: Math.abs(delta(r)) > 0.02,
+        celle: [nomeCat(c), f3(r.zona.c2), f3(r.zona_luce.c2), S.segno(delta(r), 3), f3(r.zona.conf), f3(r.zona_luce.conf), f3(r.zona.accuratezza_c2), f3(r.zona_luce.accuratezza_c2)]})));
 
     // ---------------- aperto
     document.getElementById('aperto').replaceChildren(...[
       `Posizione: con 15 classi l'intervallo è troppo largo per dire "uguale" o "peggio". La differenza si concentra in ${cambiate.length} oggetti (${cambiate.map(x => x.split(' ').slice(0, -3).join(' ')).join(', ')}).`,
-      'Negativi difficili: rifarli con la sola luce su tutte le classi direbbe se il problema è la geometria (rotazioni, spostamenti e bordi a specchio) o l\'idea in sé.',
-      'Nessuna variante cambia la conclusione sulla mappa: con la testa top-1 la mappa che riceve M2 resta la decisione di C2 disegnata (vedi la pagina C2 top-1).',
+      'Negativi ruotati e spostati: così come sono stati costruiti insegnano una scorciatoia. Vanno riprovati trasformando anche le copie con il difetto.',
+      'Negativi con la sola luce: non fanno danni, ma sul logit il guadagno non è dimostrato. Anche qui la luce cambia solo nei negativi e non nelle copie con il difetto.',
+      'Nessuna di queste prove riguarda la domanda sulla mappa, cioè se aggiunge qualcosa al logit: vedi la pagina C2 top-1.',
     ].map(x => el('li', '', x)));
   }).catch(e => S.errore(document.getElementById('filiera'), e));
 }
