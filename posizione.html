@@ -41,7 +41,7 @@
     <span class="blocco c">(se richiesto) negativi difficili</span><span class="freccia">→</span>
     <span class="blocco">testa C2 top-1</span>
   </div>
-  <p class="piccolo">Quattro varianti, tutto il resto uguale (stesse ricette, 4 copie per immagine, stesso seme): <b>zona</b> (la C2 di adesso), <b>casuale</b>, <b>zona + negativi</b>, <b>casuale + negativi</b>. Il disco a caso ha la stessa area della zona di C1 e il centro in un punto qualunque dell'immagine, anche sul fondo o tagliato dal bordo. Le regole sono state fissate il 13 dicembre, prima dei risultati, sull'AUROC del logit di C2 (media sulle 15 classi, intervallo bootstrap al 95% della differenza): la posizione <b>non conta</b> se casuale − zona sta tutto in ±<span id="margine">0,02</span>; i negativi <b>aiutano</b> se zona + negativi − zona sta tutto sopra zero. Il 14 dicembre si è aggiunta una quinta variante, <b>zona + sola luce</b>, con la stessa regola dei negativi. Solo split di selezione.</p>
+  <p class="piccolo">Quattro varianti, tutto il resto uguale (stesse ricette, 4 copie per immagine, stesso seme): <b>zona</b> (la C2 di adesso), <b>casuale</b>, <b>zona + negativi</b>, <b>casuale + negativi</b>. Il disco a caso ha la stessa area della zona di C1 e il centro in un punto qualunque dell'immagine, anche sul fondo o tagliato dal bordo. Le regole sono state fissate il 13 dicembre, prima dei risultati, sull'AUROC del logit di C2 (media sulle 15 classi, intervallo bootstrap al 95% della differenza): la posizione <b>non conta</b> se casuale − zona sta tutto in ±<span id="margine">0,02</span>; i negativi <b>aiutano</b> se zona + negativi − zona sta tutto sopra zero. Dopo si sono aggiunte due varianti con la stessa domanda sui negativi: <b>zona + sola luce</b> (14 dicembre) e <b>zona + alla pari</b> (16 dicembre). Solo split di selezione.</p>
 </div></header>
 
 <section class="band fondo"><div class="largo">
@@ -111,13 +111,28 @@
   <div class="scroll"><table class="stack" id="tabLuce"></table></div>
 </div></section>
 
-<section class="band"><div class="col">
-  <h2 style="margin-top:0">Che cosa resta aperto</h2>
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">Terza prova: trasformare alla pari sane e difetti</h2>
+    <p>Corsa del 16 dicembre. Tornano rotazione, spostamento e luce (nel transistor solo la luce), ma questa volta anche sulle copie con il difetto. Per ogni immagine di training ci sono 1 sana originale e 4 trasformate, 1 copia con il difetto originale e 4 trasformate: sapere se un'immagine è trasformata non dice più niente sull'etichetta.</p>
+  </div>
+  <div class="cifre" id="cifrePari"></div>
+  <div class="col" style="margin-left:0">
+    <div class="verdetto" id="verdettoPari"></div>
+    <div id="testoPari"></div>
+    <h3>Classe per classe</h3>
+    <p>Le righe evidenziate cambiano di più di 0,02 sul logit. Le ultime quattro colonne sono la parte di immagini di training, fuori campione, che C2 chiama alterate.</p>
+  </div>
+  <div class="scroll"><table class="stack" id="tabPari"></table></div>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">A che punto siamo</h2>
   <ul id="aperto"></ul>
 </div></section>
 
 <footer class="band piede"><div class="largo">
-  <span>Copie da <code>esporta_posizione.py</code> (server), numeri da <code>c2_posizione_negativi.py</code> e <code>c2_negativi_luce.py</code>, diagnosi da <code>diagnosi_negativi.py</code>, disegnati da <code>costruisci_posizione.py</code>. Solo split di selezione.</span>
+  <span>Copie da <code>esporta_posizione.py</code> (server), numeri da <code>c2_posizione_negativi.py</code>, <code>c2_negativi_luce.py</code> e <code>c2_negativi_pari.py</code>, diagnosi da <code>diagnosi_negativi.py</code>, disegnati da <code>costruisci_posizione.py</code>. Solo split di selezione.</span>
   <span><a href="topk.html">C2 top-1</a> · <a href="risultati.html">Risultati</a></span>
 </div></footer>
 
@@ -179,7 +194,7 @@
     disegnaImg(); mostra();
 
     // ---------------- le medie
-    const m = P.media, nomeVar = {zona: 'zona (adesso)', casuale: 'casuale', zona_negativi: 'zona + negativi', casuale_negativi: 'casuale + negativi', zona_luce: 'zona + sola luce'};
+    const m = P.media, nomeVar = {zona: 'zona (adesso)', casuale: 'casuale', zona_negativi: 'zona + negativi', casuale_negativi: 'casuale + negativi', zona_luce: 'zona + sola luce', zona_pari: 'zona + alla pari'};
     tabella('tabMedie', [['Variante'], ['Accuratezza', 1], ['AUROC logit', 1], ['conf', 1], ['M2 siamese', 1], ['M2 pool', 1], ['M1', 1], ['Sane accese', 1], ['Cella sul difetto', 1]],
       Object.keys(nomeVar).map(v => ({scelto: v === 'zona', celle: [nomeVar[v], f3(m[v].accuratezza_c2), f3(m[v].c2), f3(m[v].conf), f3(m[v].siamese), f3(m[v].pool), f3(m[v].m1), pc(m[v].accese_sane), pc(m[v].colpite)]})));
 
@@ -227,7 +242,7 @@
       'La causa è una scorciatoia creata da come sono fatti i dati: solo i negativi sono ruotati e spostati, le copie con il difetto mai. Alla testa basta imparare "trasformata = sana, originale = alterata". Le sane originali finiscono così tra le alterate, ma i negativi sono quattro volte più numerosi e sbagliare le prime costa poco.',
       `La prova (15 dicembre, solo immagini di training, ognuna giudicata da una testa che non l'ha vista): si prendono le copie con il difetto e si ruotano e spostano come i negativi. Il difetto c'è ancora, ma nella capsula quelle chiamate alterate passano da ${pc(D.capsule.zona_negativi.difetto)} a ${pc(D.capsule.zona_negativi.difetto_girato)}, nella griglia da ${pc(D.grid.zona_negativi.difetto)} a ${pc(D.grid.zona_negativi.difetto_girato)}, nello spazzolino da ${pc(D.toothbrush.zona_negativi.difetto)} a ${pc(D.toothbrush.zona_negativi.difetto_girato)}. Nella bottiglia, che non era crollata, il difetto si vede comunque.`,
       'Basta spostare le sane di 8 pixel interi, senza interpolazione, perché tornino quasi tutte "sane": la traccia sta quindi già nello spostamento e nel bordo a specchio. La prova è su 3 delle 7 classi crollate.',
-      `C'è anche un motivo per non buttare l'idea: la C2 di adesso, senza negativi, chiama alterate molte sane solo perché ruotate e spostate (${pc(D.grid.zona.negativi)} nella griglia, ${pc(D.capsule.zona.negativi)} nella capsula e nella bottiglia). Il rimedio da provare è trasformare allo stesso modo anche le copie con il difetto, così la trasformazione non dice più niente sull'etichetta.`,
+      `C'è anche un motivo per non buttare l'idea: la C2 di adesso, senza negativi, chiama alterate molte sane solo perché ruotate e spostate (${pc(D.grid.zona.negativi)} nella griglia, ${pc(D.capsule.zona.negativi)} nella capsula e nella bottiglia). Il rimedio, trasformare allo stesso modo anche le copie con il difetto, è la terza prova più sotto.`,
     ].map(x => el('p', '', x)));
 
     tabella('tabDiagnosi', [['Classe'], ['C2'], ['Sane', 1], ['Sane ruotate e spostate', 1], ['Difetto', 1], ['Difetto ruotato e spostato', 1], ['Sane spostate di 8 pixel', 1]],
@@ -252,10 +267,32 @@
       righeLuce.map(([c, r]) => ({scelto: Math.abs(delta(r)) > 0.02,
         celle: [nomeCat(c), f3(r.zona.c2), f3(r.zona_luce.c2), S.segno(delta(r), 3), f3(r.zona.conf), f3(r.zona_luce.conf), f3(r.zona.accuratezza_c2), f3(r.zona_luce.accuratezza_c2)]})));
 
-    // ---------------- aperto
+    // ---------------- trasformate alla pari
+    const pari = C['zona_pari-zona'].c2, pariConf = C['zona_pari-zona'].conf, dPari = r => r.zona_pari.c2 - r.zona.c2;
+    cifre('cifrePari', [
+      [`${f3(m.zona.c2)} → ${f3(m.zona_pari.c2)}`, 'AUROC del logit, zona → zona + alla pari'],
+      [`${f3(m.zona.conf)} → ${f3(m.zona_pari.conf)}`, 'conf = M1 + logit'],
+      [`${pc(m.zona.alt_negativi)} → ${pc(m.zona_pari.alt_negativi)}`, 'sane ruotate e spostate chiamate alterate'],
+    ]);
+    document.getElementById('verdettoPari').append('Verdetto con la regola: ', el('b', '', P.verdetti.pari.toUpperCase()),
+      el('span', 'piccolo', `zona + alla pari − zona = ${S.segno(pari.differenza, 3)}, intervallo ${S.intervallo(pari.basso, pari.alto)}: tutto sotto zero. Su conf ${S.segno(pariConf.differenza, 3)} ${S.intervallo(pariConf.basso, pariConf.alto)}.`));
+    const elencoPari = f => righeLuce.filter(([, r]) => f(dPari(r))).map(([c, r]) => `${nomeCat(c)} ${f3(r.zona.c2)} → ${f3(r.zona_pari.c2)}`).join(', ');
+    const senzaGrid = righeLuce.filter(([c]) => c !== 'grid').reduce((t, [, r]) => t + dPari(r), 0) / (righeLuce.length - 1);
+    const G = P.per_classe.grid;
+    document.getElementById('testoPari').replaceChildren(...[
+      `La scorciatoia è sparita: C2 riconosce le copie con il difetto quasi allo stesso modo da originali (${pc(m.zona_pari.alt_difetto)}) e da ruotate e spostate (${pc(m.zona_pari.alt_difetto_girato)}). E regge meglio gli spostamenti: le sane trasformate chiamate alterate scendono in media dal ${pc(m.zona.alt_negativi)} al ${pc(m.zona_pari.alt_negativi)}.`,
+      `Sulle anomalie vere però si perde. Scendono ${elencoPari(d => d < -0.002)}; salgono ${elencoPari(d => d > 0.002)}. Quasi tutto il calo è della griglia: senza, la differenza media sarebbe ${S.segno(senzaGrid, 3)}. È un conto fatto dopo aver visto i risultati e non cambia il verdetto.`,
+      `Il motivo del crollo della griglia non è stato verificato. Un'ipotesi: una griglia ruotata somiglia a una griglia piegata, che lì è un difetto vero, e un solo strato lineare non riesce a distinguerle. Di certo C2 lì riconosce solo il ${pc(G.zona_pari.alt_difetto)} delle copie con il difetto, contro il ${pc(G.zona.alt_difetto)} di prima.`,
+    ].map(x => el('p', '', x)));
+    tabella('tabPari', [['Classe'], ['Logit, zona', 1], ['Logit, alla pari', 1], ['Differenza', 1], ['Sane trasformate, zona', 1], ['Sane trasformate, alla pari', 1], ['Difetti, zona', 1], ['Difetti, alla pari', 1]],
+      righeLuce.map(([c, r]) => ({scelto: Math.abs(dPari(r)) > 0.02,
+        celle: [nomeCat(c), f3(r.zona.c2), f3(r.zona_pari.c2), S.segno(dPari(r), 3), pc(r.zona.alt_negativi), pc(r.zona_pari.alt_negativi), pc(r.zona.alt_difetto), pc(r.zona_pari.alt_difetto)]})));
+
+    // ---------------- a che punto siamo
     document.getElementById('aperto').replaceChildren(...[
       `Posizione: con 15 classi l'intervallo è troppo largo per dire "uguale" o "peggio". La differenza si concentra in ${cambiate.length} oggetti (${cambiate.map(x => x.split(' ').slice(0, -3).join(' ')).join(', ')}).`,
-      'Negativi ruotati e spostati: così come sono stati costruiti insegnano una scorciatoia. Vanno riprovati trasformando anche le copie con il difetto.',
+      'Negativi ruotati e spostati: da soli insegnano una scorciatoia; trasformando alla pari anche i difetti la scorciatoia sparisce, ma il logit peggiora, soprattutto nella griglia. Nessuna delle tre prove passa la regola, quindi la C2 di riferimento resta quella senza negativi.',
+      'Usare i negativi solo nelle classi dove aiutano vorrebbe dire scegliere guardando la selezione, dove le sane sono da 2 a 12 per classe: il guadagno sarebbe poco affidabile.',
       'Negativi con la sola luce: non fanno danni, ma sul logit il guadagno non è dimostrato. Anche qui la luce cambia solo nei negativi e non nelle copie con il difetto.',
       'Nessuna di queste prove riguarda la domanda sulla mappa, cioè se aggiunge qualcosa al logit: vedi la pagina C2 top-1.',
     ].map(x => el('li', '', x)));
