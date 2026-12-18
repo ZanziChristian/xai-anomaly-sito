@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In parole semplici · Salienza e kNN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="stile.css">
+<style>
+.gioco{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr)) 28px minmax(0,1fr);align-items:center;margin:14px 0 6px}
+.gioco .segno{font-family:var(--serif);font-size:28px;text-align:center;color:var(--muted)}
+.gioco .domanda{outline:3px solid var(--rosso);outline-offset:2px}
+.due{display:grid;gap:18px 36px;grid-template-columns:repeat(2,minmax(0,1fr));margin:18px 0}
+.due>div{border-top:2px solid var(--ink);padding-top:10px}
+.due h3{margin:0 0 6px}
+.due p{margin:0 0 .6em}
+.tre{display:grid;gap:18px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.tre h3{margin:0 0 6px;font-size:18px}
+.tre .dida{font-size:14.5px;color:var(--muted);margin:8px 0 0}
+.voto{font-family:var(--serif);font-size:clamp(52px,8vw,88px);line-height:1;font-variant-numeric:tabular-nums}
+.asta{height:14px;border-radius:7px;background:var(--line);margin:14px 0 4px;overflow:hidden}
+.asta i{display:block;height:100%;background:var(--rosso);border-radius:7px}
+.estremi{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.cella-su{position:absolute;box-sizing:border-box;border:2.5px solid #fff;outline:2px solid #14110f;border-radius:2px;pointer-events:none}
+.scala{height:10px;border-radius:3px;margin:8px 0 2px;background:linear-gradient(90deg,#000004,#420a68,#932667,#dd513a,#fca50a,#fcffa4)}
+.somma{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.somma .chi{flex:0 0 8.5em;font-weight:600}
+.coppia{display:grid;gap:10px 14px;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0}
+.coppia .testa{font-size:14px;font-weight:600;align-self:end}
+.coppia .sotto{grid-column:1/-1;font-size:14.5px;color:var(--muted);margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.coppia .sotto b{color:var(--ink)}
+.barra{display:flex;gap:2px;height:34px;margin:12px 0 8px}
+.barra i{display:block;border-radius:3px;min-width:4px}
+.legenda i.q{border-radius:2px;border:1px solid var(--grigio)}
+.riga{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5em;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.riga .pista{position:relative;height:26px}
+.pista .zero{position:absolute;top:-10px;bottom:-11px;width:0;border-left:1.5px dashed var(--grigio)}
+.pista .banda{position:absolute;top:12px;height:2px;background:var(--blu)}
+.pista .punto{position:absolute;top:8px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--blu);box-shadow:0 0 0 2px var(--bg)}
+.riga .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.riga.capo{border:0;padding:0;font-size:13px;color:var(--muted)}
+.riga.capo .pista{height:18px}.riga.capo span.lato{position:absolute;white-space:nowrap}
+.tappe{list-style:none;padding:0;margin:0}
+.tappe li{display:grid;grid-template-columns:7em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.tappe b{font-weight:600}
+@media(max-width:760px){.due,.tre{grid-template-columns:minmax(0,1fr)}.riga{grid-template-columns:minmax(0,1fr) 5em}.riga .pista{grid-column:1/-1;grid-row:2}.riga.capo .pista{grid-row:1}.riga.capo>span{display:none}}
+@media(max-width:600px){.gioco{grid-template-columns:repeat(4,minmax(0,1fr))}.gioco .segno{display:none}.gioco .domanda{grid-column:1/-1;width:50%;margin:6px auto}.somma .chi{flex-basis:100%}.tappe li{grid-template-columns:minmax(0,1fr);gap:0}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="dentro">
+  <a class="nome" href="index.html">Salienza e kNN</a>
+  <a class="voce" href="index.html">La domanda</a>
+  <a class="voce" href="semplice.html" aria-current="page">In parole semplici</a>
+  <a class="voce" href="metodo.html">Come funziona</a>
+  <a class="voce" href="risultati.html">Risultati</a>
+  <a class="voce" href="mappe.html">Mappe di salienza</a>
+  <a class="voce" href="architetture.html">Architetture</a>
+  <a class="voce" href="vite.html">Mappe della vite</a>
+  <a class="voce" href="topk.html">C2 top-1</a>
+  <a class="voce" href="posizione.html">Posizione e negativi</a>
+  <a class="voce" href="difetti.html">Difetti</a>
+</div></nav>
+
+<header class="band"><div class="col">
+  <h1>In parole semplici: che cosa stiamo provando</h1>
+  <p class="lead">Vogliamo che un computer riconosca i pezzi difettosi. Un suo aiutante, oltre a dire "questo è sospetto", sa anche indicare <b>dove</b> guarda. Ci chiediamo se quel "dove" serve davvero a trovare più difetti, o se è solo un bel disegno.</p>
+</div></header>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">1. Il gioco</h2>
+  <p>Il computer studia solo pezzi sani. Poi gli mostriamo un pezzo mai visto e deve dire se è sano o difettoso.</p>
+  <div class="gioco" id="gioco"></div>
+  <p class="piccolo">Quattro dadi sani e uno da giudicare. Il difetto è la macchia scura in alto a sinistra.</p>
+  <p>A giudicare sono in due, e lavorano in modo diverso.</p>
+  <div class="due">
+    <div><h3>M1 confronta</h3><p>Cerca, tra i pezzi sani che ha studiato, quello più simile al pezzo nuovo. Se anche il più simile è lontano, il pezzo è strano.</p><p class="piccolo">Guarda il pezzo tutto insieme, quindi un graffio piccolo può sfuggirgli.</p></div>
+    <div><h3>C2 cerca i difetti</h3><p>Si allena su difetti finti disegnati da noi sopra i pezzi sani. Divide la foto in 196 caselle e a ognuna dà un sospetto da 0 a 100.</p><p class="piccolo">Guarda casella per casella, quindi vede anche le cose piccole.</p></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="largo">
+  <div class="col" style="margin-left:0">
+    <h2 style="margin-top:0">2. C2 ci dà due cose: un voto e una mappa</h2>
+    <p>Scegli un pezzo. Il <b>voto</b> è un numero solo: il sospetto della casella peggiore. La <b>mappa</b> mostra il sospetto di tutte le caselle: nero vuol dire "qui è tutto a posto", giallo "qui c'è qualcosa".</p>
+  </div>
+  <div class="scelte" id="scelta" role="group" aria-label="Pezzo da guardare"></div>
+  <div class="tre" id="banco"><p class="carico">Carico i dati…</p></div>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">3. La domanda</h2>
+  <p>Pensa a un medico che dice "qualcosa non va, ne sono sicuro al 90%" e intanto indica un punto con il dito. Il 90% è il voto, il dito è la mappa. Se so già il 90%, <b>vedere il dito mi aiuta a sbagliare meno?</b></p>
+  <p>Per scoprirlo facciamo gareggiare due squadre uguali in tutto, tranne che per la mappa.</p>
+  <div class="somma"><span class="chi">Senza mappa</span><span class="blocco c">M1</span>+<span class="blocco s">voto di C2</span></div>
+  <div class="somma"><span class="chi">Con la mappa</span><span class="blocco c">M1</span>+<span class="blocco s">voto di C2</span>+<span class="blocco s">mappa di C2</span></div>
+  <p style="margin-top:1em">Se vince la seconda, la spiegazione di C2 è utile. Se fanno pari, la mappa ripete quello che il voto diceva già.</p>
+</div></section>
+
+<section class="band"><div class="col">
+  <h2 style="margin-top:0">4. L'intoppo: la mappa funzionava come un interruttore</h2>
+  <p>Nella prima gara la mappa non aveva dato un vantaggio chiaro. Poi ci siamo accorti che alla squadra arrivava una mappa rovinata: ogni casella era solo accesa o spenta. Mancava <b>quanto</b> C2 fosse sicuro. Ora la mappa si comporta come una luce regolabile.</p>
+  <div class="coppia" id="coppia"></div>
+  <p>Quindi la prima gara non valeva per la mappa vera, e l'abbiamo rifatta. Il voto di C2 non cambia: cambia solo la mappa.</p>
+  <h3>Un controllo che avevamo scritto male</h3>
+  <p>Prima di rifare la gara volevamo essere sicuri che la mappa nuova avesse davvero le sfumature. Il primo controllo contava le caselle tutte nere insieme a quelle tutte gialle, e la mappa è stata bocciata. Ma il nero è normale: lì C2 è sicuro che non ci sia niente, ed è quasi sempre la parte sana del pezzo. Le sfumature si perdono solo nelle caselle tutte gialle.</p>
+  <div class="barra" id="barra" role="img"></div>
+  <div class="legenda" id="legendaBarra"></div>
+  <p>Abbiamo corretto il controllo <b>dopo</b> averlo visto fallire, e va detto. Quando lo abbiamo corretto, però, non sapevamo ancora chi avrebbe vinto la gara.</p>
+</div></section>
+
+<section class="band fondo"><div class="col">
+  <h2 style="margin-top:0">5. Com'è andata la gara</h2>
+  <p>Prendiamo a caso un pezzo difettoso e uno sano: quante volte su 100 il difettoso riceve il sospetto più alto? Tirando a indovinare sarebbero 50.</p>
+  <div class="cifre" id="cifre"></div>
+  <p>La mappa si può aggiungere in due modi, e li proviamo tutti e due. Il punto dice quanto si guadagna, la riga quanto potremmo sbagliarci. <b>Se la riga tocca lo zero, non possiamo dire che la mappa aiuta.</b></p>
+  <div id="gara"></div>
+  <p class="piccolo" style="margin-top:10px">Guadagno in pezzi su 100 rispetto alla squadra senza mappa. La riga è l'intervallo al 97,5%.</p>
+  <div id="esito" style="margin-top:1em"></div>
+</div></section>
+
+<section class="band"><div class="col">
+  <h2 style="margin-top:0">6. A che punto siamo</h2>
+  <ul class="tappe">
+    <li><b>Fatto</b><span>M1 e C2 funzionano, e insieme trovano molti più difetti di M1 da solo.</span></li>
+    <li><b>Fatto</b><span>La gara con la mappa a sfumature, sulle foto di prova (il 20% del test).</span></li>
+    <li><b>Manca</b><span>L'esame finale, sulle foto che nessun esperimento con C2 ha mai visto (l'80%). Si fa una volta sola, con le regole scritte prima, così non possiamo scegliere il risultato che ci piace di più.</span></li>
+  </ul>
+  <h2>Le parole difficili, tradotte</h2>
+  <div class="scroll"><table>
+    <tr><th>Nelle altre pagine</th><th>Qui</th></tr>
+    <tr><td>logit di C2</td><td>il voto (prima di essere portato tra 0 e 100)</td></tr>
+    <tr><td>mappa di salienza</td><td>la mappa dei sospetti, cioè la spiegazione</td></tr>
+    <tr><td>conf</td><td>la squadra senza mappa: M1 + voto</td></tr>
+    <tr><td>M2</td><td>M1 che riceve anche la mappa, in due modi: siamese e pool</td></tr>
+    <tr><td>AUROC</td><td>le volte su 100 in cui il difettoso batte il sano</td></tr>
+    <tr><td>top-1</td><td>il voto è quello della casella peggiore, non la media</td></tr>
+    <tr><td>split di selezione / valutazione</td><td>foto di prova / foto dell'esame finale</td></tr>
+  </table></div>
+</div></section>
+
+<footer class="band piede"><div class="largo">
+  <span>Foto e punteggi veri della corsa <code>mappa_graduata.py</code>, raccolti da <code>costruisci_semplice.py</code>. Solo split di selezione.</span>
+  <span><a href="topk.html">C2 top-1 nel dettaglio</a> · <a href="risultati.html">Risultati</a></span>
+</div></footer>
+
+<script src="comune.js"></script>
+<script>
+{
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const su100 = (x, c = 0) => S.fmt(x * 100, c);
+  S.carica('semplice.json').then(D => {
+    const M = D.mosaici, righeMos = Math.ceil(M.n / M.colonne);
+    const foto = (i, etichetta) => { const d = el('div', 'tessera'); d.setAttribute('role', 'img'); d.setAttribute('aria-label', etichetta);
+      S.tessera(d, M.foto, i, M.colonne, righeMos); return d; };
+    // Una mappa 14 x 14 tra 0 (nero) e 1 (giallo); cella: la casella peggiore, se va segnata.
+    const mappa = (valori, etichetta, cella) => { const q = el('div', 'quadro'), cv = el('canvas', 'mappa');
+      cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', etichetta);
+      S.disegna(cv, valori, 14, {vmax: 1}); q.append(cv);
+      if (cella) { const s = el('div', 'cella-su');
+        Object.assign(s.style, {left: `${cella[1] / 14 * 100}%`, top: `${cella[0] / 14 * 100}%`, width: `${100 / 14}%`, height: `${100 / 14}%`}); q.append(s); }
+      return q; };
+
+    // ---------------- 1. il gioco: le ultime cinque foto del mosaico
+    const n0 = D.esempi.length, gioco = document.getElementById('gioco');
+    for (let i = 0; i < 4; i++) gioco.append(foto(n0 + i, 'dado sano'));
+    const dom = foto(n0 + 4, 'dado da giudicare'); dom.classList.add('domanda');
+    gioco.append(el('span', 'segno', '?'), dom);
+
+    // ---------------- 2. voto e mappa
+    const scelta = document.getElementById('scelta'), banco = document.getElementById('banco');
+    const mostra = k => {
+      const x = D.esempi[k], a = el('div'), b = el('div'), c = el('div');
+      a.append(el('h3', '', 'Il pezzo'), foto(k, `${x.nome}, ${x.difetto || 'sano'}`),
+               el('p', 'dida', x.difetto ? `Difettoso: ${x.difetto}. Il bordo azzurro lo segniamo noi, il computer non lo vede.` : 'Sano.'));
+      const asta = el('div', 'asta'), i = el('i'); i.style.width = `${x.voto * 100}%`; asta.append(i);
+      const estremi = el('div', 'estremi'); estremi.append(el('span', '', '0 = sano'), el('span', '', '100 = difettoso'));
+      const giusto = (x.voto > 0.5) === !!x.difetto;
+      b.append(el('h3', '', 'Il voto'), el('div', 'voto', su100(x.voto)), asta, estremi,
+               el('p', 'dida', x.voto > 0.5 ? 'C2 dice: difettoso.' : 'C2 dice: sano.'),
+               el('p', 'dida', giusto ? 'Ha ragione.' : 'Si sbaglia: qui il difetto gli è sfuggito, e infatti anche la mappa resta quasi tutta nera.'));
+      const sc = el('div', 'scala'), es = el('div', 'estremi'); es.append(el('span', '', '0'), el('span', '', 'sospetto'), el('span', '', '100'));
+      c.append(el('h3', '', 'La mappa'), mappa(x.graduata, `mappa dei sospetti: ${x.nome}`, x.cella), sc, es,
+               el('p', 'dida', 'La casella con il bordo bianco è la peggiore: il voto è il suo.'));
+      banco.replaceChildren(a, b, c);
+      for (const y of scelta.children) y.setAttribute('aria-pressed', String(+y.dataset.k === k));
+    };
+    scelta.replaceChildren(...D.esempi.map((x, k) => { const bt = el('button', '', x.difetto ? `${x.nome}: ${x.difetto}` : `${x.nome} sano`.replace(/^(vite|griglia|pastiglia) sano/, '$1 sana'));
+      bt.type = 'button'; bt.dataset.k = k; bt.addEventListener('click', () => mostra(k)); return bt; }));
+    mostra(0);
+
+    // ---------------- 4. interruttore e luce regolabile: due griglie, una sicura e una no
+    const coppia = document.getElementById('coppia');
+    coppia.append(...['Il pezzo', 'Prima: acceso o spento', 'Adesso: con le sfumature'].map(t => el('div', 'testa', t)));
+    const sicura = D.esempi.findIndex(x => x.file.includes('metal_contamination')), incerta = D.esempi.findIndex(x => x.file.includes('glue'));
+    for (const k of [sicura, incerta]) { const x = D.esempi[k], p = el('p', 'sotto');
+      const peggiore = `la casella peggiore ha sospetto ${su100(x.voto)}`;
+      p.append(el('b', '', k === sicura ? 'C2 è sicurissimo' : 'C2 ha qualche dubbio'), k === sicura ? `: ${peggiore}.` : `: ${peggiore}. Prima le sue caselle erano gialle come quelle qui sopra, ora si vede che è meno convinto.`);
+      coppia.append(foto(k, `${x.nome}: ${x.difetto}`), mappa(x.binaria, 'mappa di prima'), mappa(x.graduata, 'mappa di adesso'), p); }
+    const C = D.corsa.celle, barra = document.getElementById('barra'), lb = document.getElementById('legendaBarra');
+    const pezzi = [['nere', '#0b0724', 'tutte nere: qui per C2 è tutto a posto'], ['grigie', '#932667', 'con le sfumature'], ['bianche', '#fca50a', 'tutte gialle: sfumature perse']];
+    barra.setAttribute('aria-label', pezzi.map(([k, , t]) => `${t} ${su100(C[k], 1)}%`).join(', '));
+    for (const [k, col, t] of pezzi) { const i = el('i'); i.style.cssText = `flex:${C[k]} 0 0;background:${col};outline:1px solid var(--grigio)`; barra.append(i);
+      const s = el('span'), q = el('i', 'q'); q.style.background = col; s.append(q, `${t} (${su100(C[k], 1)}%)`); lb.append(s); }
+
+    // ---------------- 5. la gara
+    if (!D.corsa.confronti) { document.getElementById('esito').textContent = 'La gara è in corso: qui arriveranno i numeri.'; return; }
+    const A = D.corsa.auroc, F = D.corsa.confronti;
+    document.getElementById('cifre').replaceChildren(...[[A.m1, 'M1 da solo'], [A.conf, 'senza mappa: M1 + voto'],
+      [A.grad_conf_siamese, 'con la mappa, primo modo (siamese)'], [A.grad_conf_pool, 'con la mappa, secondo modo (pool)']]
+      .map(([v, t]) => { const d = el('div', 'cifra'); d.append(el('b', '', su100(v, 1)), el('span', '', t)); return d; }));
+    const righe = [['Mappa con le sfumature, primo modo', 'grad_conf_siamese'], ['Mappa con le sfumature, secondo modo', 'grad_conf_pool'],
+                   ['Mappa di prima, primo modo', 'bin_conf_siamese'], ['Mappa di prima, secondo modo', 'bin_conf_pool']].map(([t, k]) => [t, F[`${k}|conf`]]);
+    const lim = Math.max(...righe.flatMap(([, v]) => [Math.abs(v[3]), Math.abs(v[4])])) * 1.12, x100 = v => `${(v / lim + 1) * 50}%`;
+    const gara = document.getElementById('gara'), capo = el('div', 'riga capo'), pc = el('div', 'pista');
+    for (const [t, css] of [['← la mappa peggiora', 'left:0'], ['la mappa aiuta →', 'right:0']]) { const s = el('span', 'lato', t); s.style.cssText = css; pc.append(s); }
+    capo.append(el('span'), pc, el('span')); gara.append(capo);
+    for (const [t, v] of righe) { const r = el('div', 'riga'), p = el('div', 'pista');
+      const z = el('i', 'zero'), b = el('i', 'banda'), u = el('i', 'punto');
+      z.style.left = '50%'; b.style.left = x100(v[3]); b.style.width = `${(v[4] - v[3]) / lim * 50}%`; u.style.left = x100(v[0]);
+      p.title = `${S.segno(v[0] * 100, 1)} pezzi su 100, intervallo da ${S.segno(v[3] * 100, 1)} a ${S.segno(v[4] * 100, 1)}`;
+      p.append(z, b, u); r.append(el('span', '', t), p, el('span', 'v', S.segno(Math.round(v[0] * 1000) / 10, 1))); gara.append(r); }
+    // Il verdetto e' quello scritto da mappa_graduata.py con le regole del piano; qui lo si racconta.
+    const g = (k, b = 'conf') => F[`${k}|${b}`], pz = v => S.segno(Math.round(v * 1000) / 10, 1);   // -0,04 diventa 0,0 e non −0,0
+    const [vs, vp] = [g('grad_conf_siamese'), g('grad_conf_pool')], [uno, due] = D.corsa.verdetti.graduata;
+    const testi = [];
+    if (due === "non si puo' dire") testi.push(
+      ['Non si può ancora dire. ', `La squadra con la mappa guadagna pochissimo: ${pz(vs[0])} e ${pz(vp[0])} pezzi su 100. Le righe toccano lo zero, quindi il guadagno potrebbe anche non esserci. Però arrivano oltre +1 (fino a ${pz(vs[4])} e ${pz(vp[4])}), quindi non possiamo nemmeno dire che sia trascurabile. Le foto di prova sono poche per decidere.`]);
+    else testi.push(['Secondo le regole fissate prima: ', `${due}.`]);
+    testi.push(['Un indizio contro la mappa. ', `Abbiamo provato anche con la mappa di un C2 mai allenato, cioè una mappa che non spiega niente. Nel primo modo fa come quella vera (${su100(A.grad_conf_siamese_cas, 1)} contro ${su100(A.grad_conf_siamese, 1)}). Nel secondo la mappa vera fa un po' meglio: ${pz(g('grad_conf_pool', 'grad_conf_pool_cas')[0])} pezzi su 100.`],
+      ['Le sfumature non cambiano il quadro. ', `Con la mappa di prima, acceso o spento, i numeri erano quasi gli stessi (${pz(g('bin_conf_siamese')[0])} e ${pz(g('bin_conf_pool')[0])}).`],
+      ['Quello che invece è chiaro. ', `C2 trova molti più difetti di M1: ${su100(A.c2, 1)} contro ${su100(A.m1, 1)}. Ma quasi tutto il merito è del voto.`]);
+    document.getElementById('esito').replaceChildren(...testi.map(([b, x]) => { const p = el('p'); p.append(el('b', '', b), x); return p; }));
+  }).catch(e => S.errore(document.getElementById('banco'), e));
+}
+</script>
+</body>
+</html>
